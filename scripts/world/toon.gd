@@ -10,6 +10,7 @@ shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_schlick_ggx;
 
 varying vec3 v_world_pos;
+varying vec3 v_world_normal;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -30,19 +31,38 @@ float value_noise(vec2 p) {
 
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 }
 
 void fragment() {
-	vec2 uv_macro = v_world_pos.xz * 0.08;
-	vec2 uv_mid = v_world_pos.xz * 0.55;
-	vec2 uv_micro = v_world_pos.xz * 3.2;
-	float n_macro = value_noise(uv_macro);
-	float n_mid = value_noise(uv_mid);
-	float n_micro = value_noise(uv_micro);
-	float detail = 0.84 + n_macro * 0.14 + n_mid * 0.10 + n_micro * 0.08;
-	ALBEDO = clamp(COLOR.rgb * detail, vec3(0.0), vec3(1.0));
-	ROUGHNESS = 0.88;
-	SPECULAR = 0.15;
+	float n_macro = value_noise(v_world_pos.xz * 0.045);
+	float n_mid = value_noise(v_world_pos.xz * 0.45);
+	float n_micro = value_noise(v_world_pos.xz * 2.8);
+	float detail = 0.87 + n_macro * 0.12 + n_mid * 0.09 + n_micro * 0.07;
+
+	vec3 base = COLOR.rgb;
+	// Nur grasige/grüne Flächen erhalten Zweiton-Grasvariation, Straßen/Schotter/Sand bleiben sauber
+	float is_grass = smoothstep(0.02, 0.09, base.g - max(base.r, base.b) * 0.85);
+	float luma = dot(base, vec3(0.299, 0.587, 0.114));
+	vec3 muted_grass = mix(base, vec3(luma), 0.16);
+	vec3 warm_moss = muted_grass * vec3(1.06, 0.96, 0.82);
+	vec3 cool_meadow = muted_grass * vec3(0.90, 1.03, 0.92);
+	vec3 grass_col = mix(warm_moss, cool_meadow, smoothstep(0.28, 0.72, n_macro));
+	vec3 col = mix(base, grass_col, is_grass);
+
+	// Steigungsschattierung (Erde & Fels an Hängen, auf Straßen durch is_grass gedämpft)
+	float slope = 1.0 - clamp(abs(v_world_normal.y), 0.0, 1.0);
+	float dirt_w = smoothstep(0.16, 0.34, slope) * (0.25 + 0.75 * is_grass);
+	float rock_w = smoothstep(0.34, 0.56, slope) * (0.35 + 0.65 * is_grass);
+	float high_rock = smoothstep(140.0, 260.0, v_world_pos.y) * smoothstep(0.12, 0.32, slope) * 0.55;
+	vec3 dirt_col = vec3(0.36, 0.29, 0.21) * (0.9 + n_mid * 0.2);
+	vec3 rock_col = vec3(0.42, 0.41, 0.40) * (0.88 + n_mid * 0.24);
+	col = mix(col, dirt_col, dirt_w * 0.75);
+	col = mix(col, rock_col, clamp(rock_w + high_rock, 0.0, 0.92));
+
+	ALBEDO = clamp(col * detail, vec3(0.0), vec3(1.0));
+	ROUGHNESS = mix(0.84, 0.95, n_mid);
+	SPECULAR = 0.12;
 }
 """
 

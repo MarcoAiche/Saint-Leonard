@@ -18,14 +18,21 @@ func setup(s: DirectionalLight3D, e: Environment) -> void:
 	sun = s
 	env = e
 	sky_mat = env.sky.sky_material as ProceduralSkyMaterial
-	# Sauberes Stylized Low-Poly Licht ohne Standard-Dauernebel
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.05
-	env.ssao_enabled = false  # machte fleckige Schatten auf großen Flächen
+	# Sauberes Stylized Low-Poly Licht mit ACES-Tonemapping und weicheren Schatten
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.98
+	env.tonemap_white = 1.15
+	env.ambient_light_sky_contribution = 0.70
+	env.ssao_enabled = false  # bleibt aus für stabile 40-60 FPS
 	env.glow_enabled = false
 	env.fog_enabled = false
 	env.fog_height_density = 0.0
-	env.adjustment_saturation = 1.12
+	env.adjustment_saturation = 1.08
+	if sun:
+		sun.shadow_blur = 1.5
+		sun.directional_shadow_blend_splits = true
+		sun.shadow_bias = 0.03
+		sun.shadow_normal_bias = 1.2
 	_clouds = _make_clouds()
 	add_child(_clouds)
 	_rain = _make_rain()
@@ -99,14 +106,14 @@ func _process(delta: float) -> void:
 		env.fog_sky_affect = 0.0
 	else:
 		env.fog_mode = Environment.FOG_MODE_DEPTH
-		var depth_density := 0.58 if daylight > 0.2 else 0.65
-		var depth_col := sky_mat.sky_horizon_color.lerp(Color(0.68, 0.82, 0.96), 0.25 * daylight)
+		var depth_density := 0.62 if daylight > 0.2 else 0.70
+		var depth_col := sky_mat.sky_horizon_color.lerp(Color(0.70, 0.82, 0.94), 0.12 * daylight)
 		_fog = lerpf(_fog, depth_density, 1.0 - exp(-delta * 1.4))
-		_fog_col = _fog_col.lerp(depth_col, 1.0 - exp(-delta * 1.6))
+		_fog_col = _fog_col.lerp(depth_col, 1.0 - exp(-delta * 1.8))
 		env.fog_enabled = true
-		env.fog_depth_begin = 420.0
-		env.fog_depth_end = 1850.0
-		env.fog_depth_curve = 1.1
+		env.fog_depth_begin = 280.0
+		env.fog_depth_end = 1550.0
+		env.fog_depth_curve = 1.08
 		env.fog_density = _fog
 		env.fog_aerial_perspective = 0.75
 		env.fog_light_color = _fog_col
