@@ -264,7 +264,7 @@ func load_data() -> bool:
 	return true
 
 
-static func _extend_bridge_line(line: PackedVector2Array, ext := 2.8) -> PackedVector2Array:
+static func _extend_bridge_line(line: PackedVector2Array, ext := 0.3) -> PackedVector2Array:
 	if line.size() < 2 or ext <= 0.0:
 		return line
 	var out := line.duplicate()
@@ -278,17 +278,56 @@ static func _extend_bridge_line(line: PackedVector2Array, ext := 2.8) -> PackedV
 
 
 ## Senkt das Terrain entlang von Flüssen/Bächen um 2,2 m ab (mit kompakter Smoothstep-Uferböschung),
-## nachdem Straßen geglättet wurden. Sichert vorab die un-gegrabenen Brücken-Endhöhen und die
-## waagrechten Wasser-Höhenlinien (Original-Terrain - 0,75 m).
+## nachdem Straßen geglättet wurden. Normale Straßen (keine Brücken) bleiben per Schutz-Maske
+## auf Uferhöhe, während der Graben unter Brücken frei ausgehoben wird.
 func _carve_rivers() -> void:
-	for r in data.roads:
-		if r.bridge and r.pts.size() >= 2:
-			var bline := _extend_bridge_line(_resample(r.pts), 2.8)
-			r["_bridge_h0"] = height_at(bline[0].x, bline[0].y)
-			r["_bridge_h1"] = height_at(bline[bline.size() - 1].x, bline[bline.size() - 1].y)
-
 	var t0 := Time.get_ticks_msec()
 	var total := nx * nz
+	var road_keep := PackedFloat32Array()
+	road_keep.resize(total)
+	road_keep.fill(1.0)
+	for r in data.roads:
+		if r.bridge or not ROAD_STYLE.has(r.kind):
+			continue
+		var is_tun: bool = bool(r.get("tunnel", false)) or bool(r.get("covered", false)) or int(r.get("layer", 0)) < 0
+		if is_tun:
+			continue
+		var rpts: Array = r.pts
+		if rpts.size() < 2:
+			continue
+		var inner := float(r.width) * 0.5 + 0.5
+		var outer := inner + 1.5
+		var outer2 := outer * outer
+		for k in range(1, rpts.size()):
+			var a := Vector2(float(rpts[k - 1][0]), float(rpts[k - 1][1]))
+			var b := Vector2(float(rpts[k][0]), float(rpts[k][1]))
+			var ab := b - a
+			var ab_len2 := ab.length_squared()
+			if ab_len2 < 0.0001:
+				continue
+			var i0 := clampi(floori((minf(a.x, b.x) - outer - x0) / step), 0, nx - 1)
+			var i1 := clampi(ceili((maxf(a.x, b.x) + outer - x0) / step), 0, nx - 1)
+			var j0 := clampi(floori((minf(a.y, b.y) - outer - z0) / step), 0, nz - 1)
+			var j1 := clampi(ceili((maxf(a.y, b.y) + outer - z0) / step), 0, nz - 1)
+			for j in range(j0, j1 + 1):
+				var pz := z0 + j * step
+				var row := j * nx
+				for i in range(i0, i1 + 1):
+					var px := x0 + i * step
+					var apx := px - a.x
+					var apz := pz - a.y
+					var t := clampf((apx * ab.x + apz * ab.y) / ab_len2, 0.0, 1.0)
+					var dx := apx - ab.x * t
+					var dz := apz - ab.y * t
+					var d2 := dx * dx + dz * dz
+					if d2 > outer2:
+						continue
+					var d := sqrt(d2)
+					var keep := 0.0 if d <= inner else smoothstep(inner, outer, d)
+					var idx := row + i
+					if keep < road_keep[idx]:
+						road_keep[idx] = keep
+
 	var max_carve := PackedFloat32Array()
 	max_carve.resize(total)
 	max_carve.fill(0.0)
@@ -337,8 +376,8 @@ func _carve_rivers() -> void:
 						max_carve[idx] = factor
 
 	for idx in total:
-		if max_carve[idx] > 0.0:
-			heights[idx] -= RIVER_DEPTH * max_carve[idx]
+		if max_carve[idx] > 0.0 and road_keep[idx] > 0.0:
+			heights[idx] -= RIVER_DEPTH * max_carve[idx] * road_keep[idx]
 	print("  Flussbett-Carving: %d ms" % (Time.get_ticks_msec() - t0))
 
 
@@ -1092,8 +1131,14 @@ func _ribbon(bufs: Dictionary, line: PackedVector2Array, width: float, yoff: flo
 		return
 	var hw := width * 0.5
 	var sw := (sample_width if sample_width > 0.0 else width) * 0.5
-	var h_start := bridge_h0 if not is_nan(bridge_h0) else height_at(line[0].x, line[0].y)
-	var h_end := bridge_h1 if not is_nan(bridge_h1) else height_at(line[line.size() - 1].x, line[line.size() - 1].y)
+	var d_start := (line[1] - line[0]).normalized()
+	var s_start := Vector2(-d_start.y, d_start.x)
+	var p_start := line[0] + s_start * offset
+	var h_start := bridge_h0 if not is_nan(bridge_h0) else (maxf(maxf(height_at(p_start.x - s_start.x * sw, p_start.y - s_start.y * sw), height_at(p_start.x + s_start.x * sw, p_start.y + s_start.y * sw)), height_at(p_start.x, p_start.y)) if use_edge_max else height_at(p_start.x, p_start.y))
+	var d_end := (line[line.size() - 1] - line[line.size() - 2]).normalized()
+	var s_end := Vector2(-d_end.y, d_end.x)
+	var p_end := line[line.size() - 1] + s_end * offset
+	var h_end := bridge_h1 if not is_nan(bridge_h1) else (maxf(maxf(height_at(p_end.x - s_end.x * sw, p_end.y - s_end.y * sw), height_at(p_end.x + s_end.x * sw, p_end.y + s_end.y * sw)), height_at(p_end.x, p_end.y)) if use_edge_max else height_at(p_end.x, p_end.y))
 	var use_fixed_ys := fixed_ys.size() == line.size()
 	var total := 0.0
 	var lens := PackedFloat32Array([0.0])
@@ -1239,15 +1284,13 @@ func _build_lines() -> void:
 		var style: Array = ROAD_STYLE[r.kind]
 		if style[2] == null:
 			continue
-		var bh0: float = float(r.get("_bridge_h0", NAN))
-		var bh1: float = float(r.get("_bridge_h1", NAN))
-		var bline := _extend_bridge_line(_resample(r.pts), 2.8)
-		_ribbon(bridge_bufs, bline, r.width + 1.0, 0.04, style[2], 0.0, 0.0, true, true, r.width, 0.0, {}, true, false, bh0, bh1)
+		var bline := _extend_bridge_line(_resample(r.pts), 0.3)
+		_ribbon(bridge_bufs, bline, r.width + 1.0, 0.04, style[2], 0.0, 0.0, true, true, r.width)
 	for r in sorted:
 		var style: Array = ROAD_STYLE["extreme"] if r.tier == TIER_EXTREME else ROAD_STYLE[r.kind]
 		if r.kind == "service" and r.tier == TIER_DIRT:
 			style = ROAD_STYLE["track"]
-		var line := _extend_bridge_line(_resample(r.pts), 2.8) if r.bridge else _resample(r.pts)
+		var line := _extend_bridge_line(_resample(r.pts), 0.3) if r.bridge else _resample(r.pts)
 		var is_dirt: bool = r.tier >= TIER_DIRT
 		var target := bridge_bufs if r.bridge else (roads_dirt if is_dirt else roads_asphalt)
 		var y: float
@@ -1262,11 +1305,9 @@ func _build_lines() -> void:
 		else:
 			# Nebenstraßen (+0.045m Kernfläche) über Feldwegen
 			y = 0.019 + float(style[0]) * 0.0005
-		var bh0: float = float(r.get("_bridge_h0", NAN)) if r.bridge else NAN
-		var bh1: float = float(r.get("_bridge_h1", NAN)) if r.bridge else NAN
-		_ribbon(target, line, r.width, y, style[1], 0.0, 0.0, r.bridge, r.bridge, -1.0, 0.0, tunnel_grid, true, is_dirt and not r.bridge, bh0, bh1)
+		_ribbon(target, line, r.width, y, style[1], 0.0, 0.0, r.bridge, r.bridge, -1.0, 0.0, tunnel_grid, true, is_dirt and not r.bridge)
 		if style[3] and r.bridge:
-			_ribbon(target, line, 0.18, y + 0.012, Color(0.96, 0.96, 0.9), 0.0, 3.0, true, false, r.width, 0.0, {}, true, false, bh0, bh1)
+			_ribbon(target, line, 0.18, y + 0.012, Color(0.96, 0.96, 0.9), 0.0, 3.0, true, false, r.width)
 	_commit_chunks(roads_asphalt, group, "SA", _road_shader_material(false))
 	_commit_chunks(roads_dirt, group, "SD", _road_shader_material(true))
 
