@@ -75,12 +75,13 @@ func _start_tscn_ragdoll(tscn_path: String, impulse: Vector3) -> bool:
 	if sims.is_empty() or not (sims[0] is PhysicalBoneSimulator3D):
 		rag.free()
 		return false
-	var target_h := (1.60 * 1.5) if male else 1.30
-	var bounds := AssetLoader._compute_visual_aabb(rag)
-	if bounds.size.y > 0.001:
-		var sc: float = target_h / bounds.size.y
-		rag.scale = Vector3.ONE * sc
-		rag.position.y = -bounds.position.y * sc
+	var sim := sims[0] as PhysicalBoneSimulator3D
+	# PhysicalBone3D explodiert bei nicht-uniformer / != 1.0 Skelett-Skalierung (z. B. Armature scale 100)
+	var parent_n := sim.get_parent() as Node3D
+	if parent_n and parent_n.scale.distance_to(Vector3.ONE) > 0.05:
+		push_warning("deer_ragdoll.tscn: Skeleton/Armature hat scale %s != 1.0 — nutze sicheren Bone-Pose-Fallback." % parent_n.scale)
+		rag.free()
+		return false
 	model.queue_free()
 	model = rag
 	add_child(rag)
