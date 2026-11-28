@@ -1017,9 +1017,14 @@ func _ribbon(bufs: Dictionary, line: PackedVector2Array, width: float, yoff: flo
 	var h_end := height_at(line[line.size() - 1].x, line[line.size() - 1].y)
 	var total := 0.0
 	var lens := PackedFloat32Array([0.0])
+	var max_under_y := -INF
+	if bridge:
+		max_under_y = height_at(line[0].x, line[0].y)
 	for k in range(1, line.size()):
 		total += line[k].distance_to(line[k - 1])
 		lens.append(total)
+		if bridge:
+			max_under_y = maxf(max_under_y, height_at(line[k].x, line[k].y))
 	var left := PackedVector3Array()
 	var right := PackedVector3Array()
 	var ys := PackedFloat32Array()
@@ -1037,7 +1042,9 @@ func _ribbon(bufs: Dictionary, line: PackedVector2Array, width: float, yoff: flo
 		var y: float
 		if bridge:
 			var t := lens[k] / maxf(total, 0.01)
-			y = lerpf(h_start, h_end, t) + sin(t * PI) * minf(total * 0.02, 1.5) + yoff
+			var base_y := lerpf(h_start, h_end, t)
+			var need_lift := maxf(0.0, max_under_y + 0.45 - base_y)
+			y = base_y + sin(t * PI) * maxf(minf(total * 0.025, 1.5), need_lift) + yoff
 		else:
 			var in_tunnel := false
 			var tun_y := 0.0
@@ -1052,17 +1059,19 @@ func _ribbon(bufs: Dictionary, line: PackedVector2Array, width: float, yoff: flo
 					break
 			if in_tunnel:
 				y = tun_y + yoff
-			elif suppress_on_asphalt:
-				var ri := road_info(p, 0.6)
-				if ri.tier > 0 and ri.tier <= TIER_VILLAGE and ri.dist <= 0.4:
-					y = height_at(p.x, p.y) - 0.046
-				else:
-					y = height_at(p.x, p.y) + yoff
-			elif not use_edge_max:
-				y = height_at(p.x, p.y) + yoff
 			else:
-				y = maxf(height_at(p.x - side.x * sw, p.y - side.y * sw), height_at(p.x + side.x * sw, p.y + side.y * sw))
-				y = maxf(y, height_at(p.x, p.y)) + yoff
+				var suppressed := false
+				if suppress_on_asphalt:
+					var ri := road_info(p, 0.6)
+					if ri.tier > 0 and ri.tier <= TIER_VILLAGE and ri.dist <= 0.4:
+						y = height_at(p.x, p.y) - 0.046
+						suppressed = true
+				if not suppressed:
+					if not use_edge_max:
+						y = height_at(p.x, p.y) + yoff
+					else:
+						y = maxf(height_at(p.x - side.x * sw, p.y - side.y * sw), height_at(p.x + side.x * sw, p.y + side.y * sw))
+						y = maxf(y, height_at(p.x, p.y)) + yoff
 		ys.append(y)
 		var l := p - side * hw
 		var r := p + side * hw
@@ -1167,15 +1176,15 @@ func _build_lines() -> void:
 		if r.bridge:
 			y = 0.04 + float(style[0]) * 0.002
 		elif is_dirt:
-			# Feld-/Wald-/Radwege strikt unter Asphalt (+0.012m Kernfläche, auf Asphalt -0.02m)
-			y = -0.014 + float(style[0]) * 0.0005
+			# Feld-/Wald-/Radwege sauber über Terrain (+0.012m + use_edge_max), unter Asphalt
+			y = 0.012 + float(style[0]) * 0.0005
 		elif r.tier == TIER_MAIN:
 			# Hauptstraßen (+0.060m Kernfläche) über Nebenstraßen
 			y = 0.034 + float(style[0]) * 0.0005
 		else:
 			# Nebenstraßen (+0.045m Kernfläche) über Feldwegen
 			y = 0.019 + float(style[0]) * 0.0005
-		_ribbon(target, line, r.width, y, style[1], 0.0, 0.0, r.bridge, r.bridge, -1.0, 0.0, tunnel_grid, not is_dirt, is_dirt and not r.bridge)
+		_ribbon(target, line, r.width, y, style[1], 0.0, 0.0, r.bridge, r.bridge, -1.0, 0.0, tunnel_grid, true, is_dirt and not r.bridge)
 		if style[3] and r.bridge:
 			_ribbon(target, line, 0.18, y + 0.012, Color(0.96, 0.96, 0.9), 0.0, 3.0, true, false, r.width)
 	_commit_chunks(roads_asphalt, group, "SA", _road_shader_material(false))
