@@ -22,6 +22,8 @@ var _soot := 0.0
 var _glb_root: Node3D
 var _anim: AnimationPlayer
 var _skeleton: Skeleton3D
+var _ragdoll_sim: PhysicalBoneSimulator3D = null
+var _ragdoll_active := false
 var _hand_bone_idx := -1
 var _aiming_glb := false
 var hand_anchor: Node3D
@@ -451,6 +453,9 @@ func set_held_item(slot: String) -> void:
 ## speed in m/s; aiming hebt die Arme
 func animate(delta: float, speed: float, on_floor := true, aiming := false, sitting := false, to_mouth := false, reloading := false) -> float:
 	if _glb_root:
+		if _ragdoll_active:
+			_aiming_glb = false
+			return 0.0
 		var step_sign := 0.0
 		if speed > 0.3 and on_floor and not sitting:
 			var before := sin(_phase)
@@ -512,6 +517,17 @@ func animate(delta: float, speed: float, on_floor := true, aiming := false, sitt
 	_update_face(delta)
 	var bob := absf(sin(_phase)) * 0.06 if speed > 0.3 else 0.0
 	_lying = lerpf(_lying, _target_lying, 1.0 - exp(-delta * 4.0))
+	if _lying > 0.05:
+		legs[0].rotation.x = lerpf(legs[0].rotation.x, 0.35 * _lying, 0.25)
+		legs[1].rotation.x = lerpf(legs[1].rotation.x, -0.25 * _lying, 0.25)
+		arms[0].rotation.z = lerpf(arms[0].rotation.z, -0.55 * _lying, 0.25)
+		arms[1].rotation.z = lerpf(arms[1].rotation.z, 0.55 * _lying, 0.25)
+		if head:
+			head.rotation.x = lerpf(head.rotation.x, 0.45 * _lying, 0.25)
+	else:
+		arms[0].rotation.z = lerpf(arms[0].rotation.z, 0.0, 0.25)
+		if head:
+			head.rotation.x = lerpf(head.rotation.x, 0.0, 0.25)
 	rotation.x = -_lying * PI * 0.5
 	position.y = bob + _lying * 0.3
 	return step_sign
@@ -581,6 +597,53 @@ func _update_face(delta: float) -> void:
 	(_nose.material_override as StandardMaterial3D).albedo_color = nose_c
 
 
-## Ohnmacht / Ragdoll-Ersatz: Figur kippt um
+## Ohnmacht / Ragdoll: Figur kippt physikalisch um und kehrt sauber zurück
 func set_lying(on: bool) -> void:
 	_target_lying = 1.0 if on else 0.0
+	if _glb_root == null:
+		return
+	var skel := _skeleton
+	if skel == null:
+		var found := _glb_root.find_children("*", "Skeleton3D", true, false)
+		if not found.is_empty() and found[0] is Skeleton3D:
+			skel = found[0] as Skeleton3D
+	if skel == null:
+		return
+	if on and not _ragdoll_active:
+		if _anim:
+			_anim.stop()
+		if _ragdoll_sim == null:
+			_ragdoll_sim = PhysicalBoneSimulator3D.new()
+			skel.add_child(_ragdoll_sim)
+			for i in skel.get_bone_count():
+				var low := skel.get_bone_name(i).to_lower()
+				if not (low.contains("hips") or low.contains("pelvis") or low.contains("spine") or low.contains("chest") or low.contains("head") or low.contains("thigh") or low.contains("upperarm")):
+					continue
+				var pb := PhysicalBone3D.new()
+				pb.bone_name = skel.get_bone_name(i)
+				pb.joint_type = PhysicalBone3D.JOINT_TYPE_CONE
+				pb.mass = 8.0
+				pb.angular_damp = 3.0
+				pb.linear_damp = 0.5
+				pb.collision_layer = 0
+				pb.collision_mask = 1
+				var cs := CollisionShape3D.new()
+				var cap := CapsuleShape3D.new()
+				cap.radius = 0.08
+				cap.height = 0.24
+				cs.shape = cap
+				pb.add_child(cs)
+				_ragdoll_sim.add_child(pb)
+		if _ragdoll_sim.get_child_count() > 0:
+			_ragdoll_active = true
+			_ragdoll_sim.physical_bones_start_simulation()
+	elif not on and _ragdoll_active:
+		_ragdoll_active = false
+		if _ragdoll_sim and is_instance_valid(_ragdoll_sim):
+			_ragdoll_sim.physical_bones_stop_simulation()
+		skel.clear_bones_global_pose_override()
+		skel.reset_bone_poses()
+		rotation = Vector3.ZERO
+		position.y = 0.0
+		if _anim and _anim.has_animation("Armature|Idle"):
+			_anim.play("Armature|Idle", 0.15)

@@ -795,7 +795,14 @@ func die(dir: Vector3, launch := false) -> Node3D:
 	c.world = world
 	get_parent().add_child(c)
 	c.global_transform = global_transform
-	c.take_model(_model)
+	var limbs := []
+	if _glb_root == null:
+		if is_instance_valid(_head):
+			limbs.append(_head)
+		for l in _legs:
+			if is_instance_valid(l):
+				limbs.append(l)
+	c.take_model(_model, limbs)
 	var d_xz := Vector3(dir.x, 0.0, dir.z)
 	d_xz = d_xz.normalized() if d_xz.length() > 0.01 else global_basis.z
 	_last_die_dir = d_xz
@@ -810,6 +817,7 @@ func die(dir: Vector3, launch := false) -> Node3D:
 		# Realistisches Taumeln / seitliches Umkippen am Boden ohne Hochschleudern
 		c.linear_velocity = d_xz * randf_range(3.0, 5.5) + Vector3.UP * randf_range(0.9, 1.6)
 		c.angular_velocity = Vector3(randf_range(-2.5, 2.5), randf_range(-1.5, 1.5), randf_range(4.0, 6.5))
+	c.start_ragdoll(c.linear_velocity)
 	match species:
 		"deer", "legend": GameState.stats.deer += 1
 		"boar": GameState.stats.boar += 1
