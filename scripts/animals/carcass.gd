@@ -10,9 +10,9 @@ var carried := false
 var sold := false
 var model: Node3D
 var world: WorldBuilder = null
-var _ragdoll_sim: PhysicalBoneSimulator3D = null
 var _ragdoll_skel: Skeleton3D = null
-var _ragdoll_root_bone := -1
+var _ragdoll_bones: Array = []  # [{idx, rest, target}]
+var _skel_blend := 0.0
 var _limb_nodes: Array[Node3D] = []
 var _limb_bodies: Array[RigidBody3D] = []
 var _limb_joints: Array[Joint3D] = []
@@ -59,59 +59,24 @@ func start_ragdoll(impulse: Vector3) -> void:
 		_start_procedural_ragdoll(impulse)
 
 
-func _start_skeleton_ragdoll(skel: Skeleton3D, impulse: Vector3) -> void:
+func _start_skeleton_ragdoll(skel: Skeleton3D, _impulse: Vector3) -> void:
 	var anims := model.find_children("*", "AnimationPlayer", true, false)
 	for ap in anims:
 		if ap is AnimationPlayer:
 			(ap as AnimationPlayer).stop()
 	_ragdoll_skel = skel
-	_ragdoll_sim = PhysicalBoneSimulator3D.new()
-	skel.add_child(_ragdoll_sim)
-	var info: Dictionary = Animal.SPECIES[species]
-	var s: float = info.size * (1.5 if (species == "deer" and male) else 1.0)
-	var bone_cnt := skel.get_bone_count()
-	var root_pb: PhysicalBone3D = null
-	var added := 0
-	for i in bone_cnt:
-		var bname := skel.get_bone_name(i)
-		var low := bname.to_lower()
-		var keep := low.contains("pelvis") or low.contains("hips") or low.contains("spine") or low.contains("chest") or low.contains("neck") or low.contains("head") or low.contains("thigh") or low.contains("leg") or low.contains("shoulder")
-		if not keep and added >= 6:
+	_ragdoll_bones.clear()
+	_skel_blend = 0.0
+	for i in skel.get_bone_count():
+		var low := skel.get_bone_name(i).to_lower()
+		var is_head := low.contains("neck") or low.contains("head")
+		var is_limb := low.contains("thigh") or low.contains("leg") or low.contains("shin") or low.contains("calf") or low.contains("foot") or low.contains("shoulder") or low.contains("arm")
+		if not is_head and not is_limb:
 			continue
-		if not keep and i > 6:
-			continue
-		var pb := PhysicalBone3D.new()
-		pb.bone_name = bname
-		pb.joint_type = PhysicalBone3D.JOINT_TYPE_CONE
-		pb.mass = maxf(2.0, mass * 0.1)
-		pb.angular_damp = 3.0
-		pb.linear_damp = 0.5
-		pb.collision_layer = 0
-		pb.collision_mask = 1
-		var cs := CollisionShape3D.new()
-		var cap := CapsuleShape3D.new()
-		cap.radius = 0.08 * s
-		cap.height = 0.26 * s
-		cs.shape = cap
-		pb.add_child(cs)
-		_ragdoll_sim.add_child(pb)
-		added += 1
-		if _ragdoll_root_bone < 0 or low.contains("pelvis") or low.contains("hips") or low.contains("spine"):
-			if _ragdoll_root_bone < 0 or low.contains("pelvis") or low.contains("hips"):
-				_ragdoll_root_bone = i
-				root_pb = pb
-		if added >= 10:
-			break
-	if added == 0:
-		_ragdoll_sim.queue_free()
-		_ragdoll_sim = null
-		return
-	freeze = true
-	collision_layer = 16
-	collision_mask = 0
-	_ragdoll_sim.physical_bones_start_simulation()
-	if root_pb:
-		root_pb.apply_central_impulse(impulse * 0.35)
+		var rest := skel.get_bone_pose_rotation(i)
+		var limp_q := Quaternion(Vector3.RIGHT, randf_range(0.35, 0.65) * (1.0 if is_head else -1.0))
+		limp_q = limp_q * Quaternion(Vector3.FORWARD, randf_range(-0.3, 0.3))
+		_ragdoll_bones.append({idx = i, rest = rest, target = rest * limp_q})
 
 
 func _start_procedural_ragdoll(impulse: Vector3) -> void:
@@ -149,15 +114,6 @@ func freeze_ragdoll() -> void:
 	if _ragdoll_frozen:
 		return
 	_ragdoll_frozen = true
-	if _ragdoll_sim and is_instance_valid(_ragdoll_sim) and _ragdoll_skel and _ragdoll_root_bone >= 0:
-		var bone_world := _ragdoll_skel.global_transform * _ragdoll_skel.get_bone_global_pose(_ragdoll_root_bone)
-		var delta_xz := Vector3(bone_world.origin.x - global_position.x, 0.0, bone_world.origin.z - global_position.z)
-		if delta_xz.length() > 0.1 and model:
-			global_position += delta_xz
-			model.global_position -= delta_xz
-		for pb in _ragdoll_sim.get_children():
-			if pb is PhysicalBone3D:
-				PhysicsServer3D.body_set_mode((pb as PhysicalBone3D).get_rid(), PhysicsServer3D.BODY_MODE_STATIC)
 	for rb in _limb_bodies:
 		if is_instance_valid(rb):
 			rb.freeze = true
@@ -201,6 +157,11 @@ const BLUEPRINT_PRICES := {
 func _physics_process(delta: float) -> void:
 	if carried or world == null:
 		return
+	if _ragdoll_skel and is_instance_valid(_ragdoll_skel) and _skel_blend < 1.0 and not _ragdoll_bones.is_empty():
+		_skel_blend = minf(1.0, _skel_blend + delta * 3.2)
+		var w := smoothstep(0.0, 1.0, _skel_blend)
+		for b in _ragdoll_bones:
+			_ragdoll_skel.set_bone_pose_rotation(int(b.idx), (b.rest as Quaternion).slerp(b.target as Quaternion, w))
 	if not _ragdoll_frozen:
 		_ragdoll_t += delta
 		var spd := linear_velocity.length()
@@ -227,8 +188,9 @@ func set_carried(on: bool) -> void:
 	carried = on
 	if on:
 		freeze_ragdoll()
-		if _ragdoll_sim and is_instance_valid(_ragdoll_sim):
-			_ragdoll_sim.physical_bones_stop_simulation()
+		if _ragdoll_skel and is_instance_valid(_ragdoll_skel):
+			for b in _ragdoll_bones:
+				_ragdoll_skel.set_bone_pose_rotation(int(b.idx), b.rest as Quaternion)
 		for j in _limb_joints:
 			if is_instance_valid(j):
 				j.queue_free()
@@ -245,7 +207,7 @@ func set_carried(on: bool) -> void:
 						n3.global_transform = xf
 				rb.queue_free()
 		_limb_bodies.clear()
-	freeze = on or (_ragdoll_sim != null and not _ragdoll_frozen)
+	freeze = on
 	collision_layer = 0 if on else 16
 	collision_mask = 0 if on else (1 | 4 | 16)
 
