@@ -68,7 +68,7 @@ Seit dem letzten Rebase (`d325310`) gab es **keine** neuen Commits, PRs oder neu
 
 ### **P2-M5: 3D-Assets, Ragdoll & UI/UX-Overhaul** — *World-Bake: **NEIN***
 - **Spur A (Simon):**
-  - **Erledigt:** Ragdoll-Physik (Hybrid `RigidBody3D` + `Skeleton3D` Bone-Pose + Jolt Physics auf `main` in `scripts/animals/carcass.gd` & `scripts/player/character_model.gd`).
+  - **Erledigt:** Ragdoll-Physik (Hybrid `RigidBody3D` + `Skeleton3D` Bone-Pose + Jolt Physics auf `main` in `scripts/animals/carcass.gd` & `scripts/player/character_model.gd`; echtes `PhysicalBone3D` vorgemerkt im [Cousin-Backlog](COUSIN_BACKLOG.md)).
   - **Offen:**
     - Drop-in `.glb`-Assets (#10, u. a. `caravan_big.glb` bei `(300.3, 1536.3)`). **Asset-Standard für #10:** `Scale 1.0` (kein cm-Export), Pivot am Boden (`y = 0`), Low-Poly-Limit für stabile 40–60 FPS.
     - Bugfix: Pickup-Plane (`[T]` auf-/abziehen) an der Heckklappe fixen *(Spanngurte funktionieren bereits)*.
