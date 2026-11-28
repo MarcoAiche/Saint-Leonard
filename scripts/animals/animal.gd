@@ -314,9 +314,12 @@ func _alert(pos: Vector3) -> void:
 func _startle(pos: Vector3, who: Node3D) -> void:
 	_threat_pos = pos
 	_threat = who
-	if info.aggressive and pos.distance_to(global_position) < (45.0 if species == "bear" else 28.0) and _closest_player() != null:
+	var cp := _closest_player()
+	var max_aggro := 50.0 if species == "boar" else (45.0 if species == "bear" else 28.0)
+	var player_near := cp != null and cp.global_position.distance_to(global_position) < max_aggro
+	if info.aggressive and player_near:
 		state = State.CHARGE
-		_threat = _closest_player()
+		_threat = cp
 		_timer = 14.0
 	else:
 		state = State.FLEE
@@ -534,7 +537,11 @@ func _think_step() -> void:
 				state = State.WANDER
 				_pick_wander()
 		State.CHARGE:
-			if _timer <= 0.0 or not is_instance_valid(_threat) or not _threat.visible:
+			if species == "boar" and (not is_instance_valid(_threat) or not _threat.visible or _threat.global_position.distance_to(global_position) > 60.0):
+				state = State.GRAZE
+				_threat = null
+				_timer = _rng.randf_range(3.0, 8.0)
+			elif _timer <= 0.0 or not is_instance_valid(_threat) or not _threat.visible:
 				state = State.FLEE
 				_threat_pos = _threat.global_position if is_instance_valid(_threat) else global_position
 				_timer = 8.0
@@ -604,9 +611,11 @@ func hit(dmg: float, point: Vector3, dir: Vector3, shooter: Node3D = null) -> vo
 			_transform_to_mutant(shooter)
 		# angeschossen: verliert Blut und bricht nach einiger Zeit zusammen
 		_bleed += maxf(dmg * mult * 0.12, 4.0)
-		if info.get("aggressive", false):
+		var target_t := shooter if is_instance_valid(shooter) else _closest_player()
+		var t_dist := target_t.global_position.distance_to(global_position) if is_instance_valid(target_t) else INF
+		if info.get("aggressive", false) and (species != "boar" or t_dist < 50.0):
 			state = State.CHARGE
-			_threat = shooter if is_instance_valid(shooter) else _closest_player()
+			_threat = target_t
 			_threat_pos = point - dir * 30.0
 			_timer = 16.0
 		else:
