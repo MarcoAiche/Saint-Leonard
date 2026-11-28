@@ -258,9 +258,70 @@ func load_data() -> bool:
 	kinds = g.kinds
 	border = to_v2_array(data.border)
 	_index_roads()
+	_carve_rivers()
 	_smooth_and_carve_roads()
 	_index_trees()
 	return true
+
+
+## Senkt das Terrain entlang von Flüssen/Bächen um 1,8 m ab (mit kompakter Smoothstep-Uferböschung),
+## sodass Wasser sauber im Graben liegt und flache Brücken darüber verlaufen können.
+func _carve_rivers() -> void:
+	for r in data.roads:
+		if r.bridge and r.pts.size() >= 2:
+			var p0 = r.pts[0]
+			var p1 = r.pts[r.pts.size() - 1]
+			r["_bridge_h0"] = height_at(float(p0[0]), float(p0[1]))
+			r["_bridge_h1"] = height_at(float(p1[0]), float(p1[1]))
+
+	var t0 := Time.get_ticks_msec()
+	var total := nx * nz
+	var max_carve := PackedFloat32Array()
+	max_carve.resize(total)
+	max_carve.fill(0.0)
+
+	const RIVER_DEPTH := 1.8
+	for w in data.water_lines:
+		var line := _resample(w.pts, 3.0)
+		if line.size() < 2:
+			continue
+		var half_w := float(w.width) * 0.5 + 0.4
+		var outer_w := half_w + 2.5
+		var outer_w2 := outer_w * outer_w
+		for k in range(1, line.size()):
+			var a := line[k - 1]
+			var b := line[k]
+			var ab := b - a
+			var ab_len2 := ab.length_squared()
+			if ab_len2 < 0.0001:
+				continue
+			var i0 := clampi(floori((minf(a.x, b.x) - outer_w - x0) / step), 0, nx - 1)
+			var i1 := clampi(ceili((maxf(a.x, b.x) + outer_w - x0) / step), 0, nx - 1)
+			var j0 := clampi(floori((minf(a.y, b.y) - outer_w - z0) / step), 0, nz - 1)
+			var j1 := clampi(ceili((maxf(a.y, b.y) + outer_w - z0) / step), 0, nz - 1)
+			for j in range(j0, j1 + 1):
+				var pz := z0 + j * step
+				var row := j * nx
+				for i in range(i0, i1 + 1):
+					var px := x0 + i * step
+					var apx := px - a.x
+					var apz := pz - a.y
+					var t := clampf((apx * ab.x + apz * ab.y) / ab_len2, 0.0, 1.0)
+					var dx := apx - ab.x * t
+					var dz := apz - ab.y * t
+					var d2 := dx * dx + dz * dz
+					if d2 > outer_w2:
+						continue
+					var d := sqrt(d2)
+					var factor := 1.0 if d <= half_w else 1.0 - smoothstep(half_w, outer_w, d)
+					var idx := row + i
+					if factor > max_carve[idx]:
+						max_carve[idx] = factor
+
+	for idx in total:
+		if max_carve[idx] > 0.0:
+			heights[idx] -= RIVER_DEPTH * max_carve[idx]
+	print("  Flussbett-Carving: %d ms" % (Time.get_ticks_msec() - t0))
 
 
 ## Glättet Straßen-Höhenprofile entlang der Mittellinie und ebnet das Terrain unter Straßen
@@ -1008,23 +1069,18 @@ func _resample(pts: Array, max_seg := 1.8) -> PackedVector2Array:
 ## Band entlang einer Linie, dem Gelände folgend, aufgeteilt auf Kacheln.
 ## dash > 0 ergibt eine Strichlinie, caps rundet die Enden ab (saubere Kreuzungen).
 func _ribbon(bufs: Dictionary, line: PackedVector2Array, width: float, yoff: float, color: Color,
-		offset := 0.0, dash := 0.0, bridge := false, caps := false, sample_width := -1.0, skirt_drop := 0.0, tunnel_grid: Dictionary = {}, use_edge_max := true, suppress_on_asphalt := false) -> void:
+		offset := 0.0, dash := 0.0, bridge := false, caps := false, sample_width := -1.0, skirt_drop := 0.0, tunnel_grid: Dictionary = {}, use_edge_max := true, suppress_on_asphalt := false, bridge_h0 := NAN, bridge_h1 := NAN) -> void:
 	if line.size() < 2:
 		return
 	var hw := width * 0.5
 	var sw := (sample_width if sample_width > 0.0 else width) * 0.5
-	var h_start := height_at(line[0].x, line[0].y)
-	var h_end := height_at(line[line.size() - 1].x, line[line.size() - 1].y)
+	var h_start := bridge_h0 if not is_nan(bridge_h0) else height_at(line[0].x, line[0].y)
+	var h_end := bridge_h1 if not is_nan(bridge_h1) else height_at(line[line.size() - 1].x, line[line.size() - 1].y)
 	var total := 0.0
 	var lens := PackedFloat32Array([0.0])
-	var max_under_y := -INF
-	if bridge:
-		max_under_y = height_at(line[0].x, line[0].y)
 	for k in range(1, line.size()):
 		total += line[k].distance_to(line[k - 1])
 		lens.append(total)
-		if bridge:
-			max_under_y = maxf(max_under_y, height_at(line[k].x, line[k].y))
 	var left := PackedVector3Array()
 	var right := PackedVector3Array()
 	var ys := PackedFloat32Array()
@@ -1042,9 +1098,7 @@ func _ribbon(bufs: Dictionary, line: PackedVector2Array, width: float, yoff: flo
 		var y: float
 		if bridge:
 			var t := lens[k] / maxf(total, 0.01)
-			var base_y := lerpf(h_start, h_end, t)
-			var need_lift := maxf(0.0, max_under_y + 0.45 - base_y)
-			y = base_y + sin(t * PI) * maxf(minf(total * 0.025, 1.5), need_lift) + yoff
+			y = lerpf(h_start, h_end, t) + yoff
 		else:
 			var in_tunnel := false
 			var tun_y := 0.0
@@ -1164,7 +1218,9 @@ func _build_lines() -> void:
 		var style: Array = ROAD_STYLE[r.kind]
 		if style[2] == null:
 			continue
-		_ribbon(bridge_bufs, _resample(r.pts), r.width + 1.0, 0.04, style[2], 0.0, 0.0, true, true, r.width)
+		var bh0: float = float(r.get("_bridge_h0", NAN))
+		var bh1: float = float(r.get("_bridge_h1", NAN))
+		_ribbon(bridge_bufs, _resample(r.pts), r.width + 1.0, 0.04, style[2], 0.0, 0.0, true, true, r.width, 0.0, {}, true, false, bh0, bh1)
 	for r in sorted:
 		var style: Array = ROAD_STYLE["extreme"] if r.tier == TIER_EXTREME else ROAD_STYLE[r.kind]
 		if r.kind == "service" and r.tier == TIER_DIRT:
@@ -1184,9 +1240,11 @@ func _build_lines() -> void:
 		else:
 			# Nebenstraßen (+0.045m Kernfläche) über Feldwegen
 			y = 0.019 + float(style[0]) * 0.0005
-		_ribbon(target, line, r.width, y, style[1], 0.0, 0.0, r.bridge, r.bridge, -1.0, 0.0, tunnel_grid, true, is_dirt and not r.bridge)
+		var bh0: float = float(r.get("_bridge_h0", NAN)) if r.bridge else NAN
+		var bh1: float = float(r.get("_bridge_h1", NAN)) if r.bridge else NAN
+		_ribbon(target, line, r.width, y, style[1], 0.0, 0.0, r.bridge, r.bridge, -1.0, 0.0, tunnel_grid, true, is_dirt and not r.bridge, bh0, bh1)
 		if style[3] and r.bridge:
-			_ribbon(target, line, 0.18, y + 0.012, Color(0.96, 0.96, 0.9), 0.0, 3.0, true, false, r.width)
+			_ribbon(target, line, 0.18, y + 0.012, Color(0.96, 0.96, 0.9), 0.0, 3.0, true, false, r.width, 0.0, {}, true, false, bh0, bh1)
 	_commit_chunks(roads_asphalt, group, "SA", _road_shader_material(false))
 	_commit_chunks(roads_dirt, group, "SD", _road_shader_material(true))
 
@@ -1370,7 +1428,7 @@ func _build_lines() -> void:
 	for w in data.water_lines:
 		var line := _resample(w.pts, 3.0)
 		_ribbon(water, line, w.width + 1.2, 0.03, Color(0.784, 0.722, 0.580))  # #C8B894 Pale Sand
-		_ribbon(water, line, w.width, 0.045, Color(0.251, 0.722, 0.878))       # #40B8E0 Cyan River
+		_ribbon(water, line, w.width + 3.0, 1.05, Color(0.251, 0.722, 0.878), 0.0, 0.0, false, false, -1.0, 0.0, {}, false)  # #40B8E0 Cyan River im Graben
 	_commit_chunks(water, group, "Bach", Toon.water())
 
 
