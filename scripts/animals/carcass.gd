@@ -96,7 +96,7 @@ func _start_tscn_ragdoll(tscn_path: String, impulse: Vector3) -> bool:
 			pb.collision_mask = 1
 			pb.angular_damp = 1.5
 			pb.linear_damp = 0.3
-			var low := pb.bone_name.to_lower()
+			var low := String(pb.bone_name).to_lower()
 			if _ragdoll_root_pb == null or low.contains("pelvis") or low.contains("hips") or low.contains("spine"):
 				if _ragdoll_root_pb == null or low.contains("pelvis") or low.contains("hips"):
 					_ragdoll_root_pb = pb
