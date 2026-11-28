@@ -67,11 +67,21 @@ Seit dem letzten Rebase (`d325310`) gab es **keine** neuen Commits, PRs oder neu
 - **Akzeptanz (F5):** Fairere, server-synchronisierte Polizei; Schüsse/Explosionen klingen über Distanz realistisch; 10-l-Bottich & neue NPC-Quests spielbar.
 
 ### **P2-M5: 3D-Assets, Ragdoll & UI/UX-Overhaul** — *World-Bake: **NEIN***
-- **Spur A (Simon):** Drop-in `.glb`-Assets (#10, u. a. `caravan_big.glb` bei `(300.3, 1536.3)`) + Ragdoll-Physik (`PhysicalBoneSimulator3D`) in `scripts/animals/animal.gd` & `scripts/player/character_model.gd`, plus Bugfix: Pickup-Plane (`[T]` auf-/abziehen) an der Heckklappe fixen (Spanngurte funktionieren bereits).
+- **Spur A (Simon):**
+  - **Erledigt:** Ragdoll-Physik (Hybrid `RigidBody3D` + `Skeleton3D` Bone-Pose + Jolt Physics auf `main` in `scripts/animals/carcass.gd` & `scripts/player/character_model.gd`).
+  - **Offen:**
+    - Drop-in `.glb`-Assets (#10, u. a. `caravan_big.glb` bei `(300.3, 1536.3)`). **Asset-Standard für #10:** `Scale 1.0` (kein cm-Export), Pivot am Boden (`y = 0`), Low-Poly-Limit für stabile 40–60 FPS.
+    - Bugfix: Pickup-Plane (`[T]` auf-/abziehen) an der Heckklappe fixen *(Spanngurte funktionieren bereits)*.
+    - Grafik & Atmosphäre (`WorldEnvironment` & Terrain-Optik): ACES-Tonemapping, leichter Distanz-Nebel, weichere Schatten, dezentes SSAO sowie bessere Boden-Textur/Steigungsschattierung statt flachem Grün.
+    - Game Feel & Treffer-Feedback: Mündungsfeuer, Treffer-Partikel (Blut/Staub), Einschlag-Sounds (Tier vs. Metall/Boden) und spürbarer Rückstoß.
+    - Umgebungs-Audio (Ambience): Wind, Wald-/Vogelgeräusche, Sumpf- und Dorf-Atmosphäre (+ Hörtest Fern-Sounds `> 65 m`).
 - **Spur B (Marco):** Einheitliches UI-System (UI/UX-Overhaul #16): Ein konsistentes UI-Design & Framework für Inventar (überarbeitetes Inventar-System), Einkaufen/Shops, Verkauf, Werkbänke/Brennanlage/Abfülltisch, neuer Death-Screen / Game-Over-Overlay und Menüs, plus „Fehler melden“-Knopf (#19) in `scripts/ui/*`.
 - **Akzeptanz (F5):** Wohnwagen & weitere `.glb`-Modelle sitzen sauber im Terrain; Ragdoll reagiert physikalisch; alle Shop-/NPC-/Casino-Menüs im einheitlichen Stil.
 
 ### **P2-M6: Playtest, Balancing & Release** — *World-Bake: **NEIN***
-- **Spur A (Simon):** Performance-/Memory-Check (`F3`), Multi-Client-Stresstest (`mp_test.gd`) & Balancing (#11).
+- **Spur A (Simon):**
+  - Performance-/Memory-Check (`F3`), Multi-Client-Stresstest (`mp_test.gd`) & Balancing (#11).
+  - Multiplayer-Sync-Check für M4/M5-Features (Position von Ragdoll-Kadavern, Moonshine-Bottichen auf fahrenden Pickups, Spanngurt-Status zwischen Host & Client).
+  - Save/Load-Check (aufgestellte Brennanlagen, Bottiche auf dem Pickup, Spanngurte, Geld).
 - **Spur B (Marco):** Export-Templates, itch.io-Upload (`tools/build_release.ps1`) & Raspberry-Pi-24/7-Server (#12).
 - **Akzeptanz (F5):** Stabiler Co-op-Playtest ohne Desync/Leaks; spielbare Windows-/macOS-/Linux-Builds & laufender Pi-Server.
