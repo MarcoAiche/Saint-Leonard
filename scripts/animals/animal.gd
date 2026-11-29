@@ -142,7 +142,7 @@ func _build_model() -> void:
 			target_h = 0.95
 		"rabbit":
 			glb_path = "res://assets/animals/Cottontail rabbit by Poly by Google - 3vvONbRCuEF.glb" if ResourceLoader.exists("res://assets/animals/Cottontail rabbit by Poly by Google - 3vvONbRCuEF.glb") else "res://assets/models/animals/rabbit.glb"
-			target_h = 0.42
+			target_h = 0.55
 		"mutant_rabbit":
 			glb_path = "res://assets/models/animals/mutant_rabbit.glb"
 			target_h = 1.50
@@ -276,10 +276,7 @@ static func notify_gunshot(tree: SceneTree, shooter_pos: Vector3, impact_pos: Ve
 			continue
 		var threat_pt := shooter_pos if d_shoot <= d_impact else impact_pos
 		if a.info.get("aggressive", false):
-			a.state = State.CHARGE
-			a._threat = shooter if is_instance_valid(shooter) else a._closest_player()
-			a._threat_pos = shooter_pos
-			a._timer = 16.0
+			a._enter_charge(shooter if is_instance_valid(shooter) else a._closest_player(), shooter_pos, 16.0)
 			a._call.play()
 		else:
 			a.state = State.FLEE
@@ -319,21 +316,26 @@ func _startle(pos: Vector3, who: Node3D) -> void:
 	var max_aggro := 50.0 if species == "boar" else (45.0 if species == "bear" else 28.0)
 	var player_near := cp != null and cp.global_position.distance_to(global_position) < max_aggro
 	if info.aggressive and player_near:
-		var was_charging := (state == State.CHARGE)
-		state = State.CHARGE
-		_threat = cp
-		_timer = 14.0
-		if species == "boar" and not was_charging:
-			_play_boar_charge_sfx()
+		_enter_charge(cp, pos, 14.0)
 	else:
 		state = State.FLEE
 		_timer = _rng.randf_range(12.0, 20.0)
 	_call.play()
 
 
+func _enter_charge(threat_node: Node3D, threat_pos_v: Vector3, dur := 14.0) -> void:
+	var was_charging := (state == State.CHARGE)
+	state = State.CHARGE
+	_threat = threat_node
+	_threat_pos = threat_pos_v
+	_timer = dur
+	if species == "boar" and not was_charging:
+		_play_boar_charge_sfx()
+
+
 func _play_boar_charge_sfx() -> void:
 	_charge_sfx_t = 2.0
-	Sfx.play_3d(self, Sfx.boar_charge(), 2.0, _rng.randf_range(0.92, 1.08), &"SFX", 75.0, 8.0)
+	Sfx.play_3d(self, Sfx.boar_charge(), 7.0, _rng.randf_range(0.92, 1.08), &"SFX", 95.0, 32.0)
 
 
 func _closest_player() -> Node3D:
@@ -631,13 +633,7 @@ func hit(dmg: float, point: Vector3, dir: Vector3, shooter: Node3D = null) -> vo
 		var target_t := shooter if is_instance_valid(shooter) else _closest_player()
 		var t_dist := target_t.global_position.distance_to(global_position) if is_instance_valid(target_t) else INF
 		if info.get("aggressive", false) and (species != "boar" or t_dist < 50.0):
-			var was_charging := (state == State.CHARGE)
-			state = State.CHARGE
-			_threat = target_t
-			_threat_pos = point - dir * 30.0
-			_timer = 16.0
-			if species == "boar" and not was_charging:
-				_play_boar_charge_sfx()
+			_enter_charge(target_t, point - dir * 30.0, 16.0)
 		else:
 			_startle(point - dir * 30.0, shooter)
 		for i in 4:
@@ -777,10 +773,7 @@ func hit_by_vehicle(impact_kmh: float, dir: Vector3, veh: Node3D = null) -> void
 	d = d.normalized() if d.length() > 0.01 else global_basis.z
 	if impact_kmh < 8.0:
 		if info.get("aggressive", false):
-			state = State.CHARGE
-			_threat = veh if is_instance_valid(veh) else _closest_player()
-			_threat_pos = global_position - d * 12.0
-			_timer = 12.0
+			_enter_charge(veh if is_instance_valid(veh) else _closest_player(), global_position - d * 12.0, 12.0)
 		else:
 			_startle(global_position - d * 15.0, veh)
 		return
@@ -797,10 +790,7 @@ func hit_by_vehicle(impact_kmh: float, dir: Vector3, veh: Node3D = null) -> void
 			_transform_to_mutant(veh)
 		_bleed += maxf(dmg * 0.1, 3.0)
 		if info.get("aggressive", false):
-			state = State.CHARGE
-			_threat = veh if is_instance_valid(veh) else _closest_player()
-			_threat_pos = global_position - d * 20.0
-			_timer = 16.0
+			_enter_charge(veh if is_instance_valid(veh) else _closest_player(), global_position - d * 20.0, 16.0)
 		else:
 			_startle(global_position - d * 25.0, veh)
 		for i in 3:
