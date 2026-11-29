@@ -411,7 +411,7 @@ func _smooth_and_carve_roads() -> void:
 
 			var wall_hw_tun := float(r.width) * 0.5 + 0.95 + 0.55
 			var is_vf_road: bool = (not is_tun) and (r.kind in ["motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential"])
-			var half_w := (wall_hw_tun + 4.5) if is_tun else (float(r.width) * 0.5 + (1.0 if is_vf_road else 1.6))
+			var half_w := (wall_hw_tun + 4.5) if is_tun else ((float(r.width) * 0.5 + 1.0) if is_vf_road else maxf(float(r.width) * 0.5 + 1.8, step * 0.55))
 			var outer_w := half_w + (2.5 if is_tun else (1.0 if is_vf_road else 4.5))
 			var rank_w := 1.0 + float(ROAD_STYLE[r.kind][0]) * 1.5
 			var outer_w2 := outer_w * outer_w
@@ -1074,7 +1074,8 @@ func _ribbon(bufs: Dictionary, line: PackedVector2Array, width: float, yoff: flo
 					if not use_edge_max:
 						y = height_at(p.x, p.y) + yoff
 					else:
-						y = maxf(height_at(p.x - side.x * sw, p.y - side.y * sw), height_at(p.x + side.x * sw, p.y + side.y * sw))
+						var ew := sw + (0.0 if (bridge or dash > 0.0) else 0.9)
+						y = maxf(height_at(p.x - side.x * ew, p.y - side.y * ew), height_at(p.x + side.x * ew, p.y + side.y * ew))
 						y = maxf(y, height_at(p.x, p.y)) + yoff
 		ys.append(y)
 		var l := p - side * hw
@@ -1168,7 +1169,7 @@ func _build_lines() -> void:
 		var style: Array = ROAD_STYLE[r.kind]
 		if style[2] == null:
 			continue
-		_ribbon(bridge_bufs, _resample(r.pts), r.width + 1.0, 0.06, style[2], 0.0, 0.0, true, true, r.width)
+		_ribbon(bridge_bufs, _resample(r.pts), r.width + 1.0, 0.07, style[2], 0.0, 0.0, true, true, r.width)
 	for r in sorted:
 		var style: Array = ROAD_STYLE["extreme"] if r.tier == TIER_EXTREME else ROAD_STYLE[r.kind]
 		if r.kind == "service" and r.tier == TIER_DIRT:
@@ -1178,16 +1179,16 @@ func _build_lines() -> void:
 		var target := bridge_bufs if r.bridge else (roads_dirt if is_dirt else roads_asphalt)
 		var y: float
 		if r.bridge:
-			y = 0.065 + float(style[0]) * 0.002
+			y = 0.075 + float(style[0]) * 0.002
 		elif is_dirt:
-			# Feld-/Wald-/Radwege sauber über Terrain (+0.012m + use_edge_max), unter Asphalt
-			y = 0.012 + float(style[0]) * 0.0005
+			# Feld-/Wald-/Radwege sauber über Terrain (+0.022m Bankett / +0.048m Kern), unter Asphalt
+			y = 0.022 + float(style[0]) * 0.0005
 		elif r.tier == TIER_MAIN:
-			# Hauptstraßen (+0.060m Kernfläche) über Nebenstraßen
-			y = 0.034 + float(style[0]) * 0.0005
+			# Hauptstraßen (+0.068m Kernfläche) über Nebenstraßen
+			y = 0.042 + float(style[0]) * 0.0005
 		else:
-			# Nebenstraßen (+0.045m Kernfläche) über Feldwegen
-			y = 0.019 + float(style[0]) * 0.0005
+			# Nebenstraßen (+0.054m Kernfläche) über Feldwegen
+			y = 0.028 + float(style[0]) * 0.0005
 		_ribbon(target, line, r.width, y, style[1], 0.0, 0.0, r.bridge, r.bridge, -1.0, 0.0, tunnel_grid, true, is_dirt and not r.bridge)
 		if style[3] and r.bridge:
 			_ribbon(target, line, 0.18, y + 0.012, Color(0.96, 0.96, 0.9), 0.0, 3.0, true, false, r.width)
