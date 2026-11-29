@@ -14,6 +14,13 @@ Sammlung von komplexeren Engine-, Physik- und Sync-Themen für eine spätere gem
 
 ---
 
-## 2. Platzhalter / Beobachten (für P2-M6)
+## 2. Echte ausgegrabene Flussbetten (1,5–2 m Graben) mit flachen Brücken (`world_builder.gd`)
+- **Status:** Offen *(aktuell flaches Wasser ohne Terrain-Graben aktiv; Wasser-Clipping unter Brücken rein visuell über Y-Absenkung/Offset gelöst)*.
+- **Problem:** Durch das grobe 5-m-Terrain-Gitter (`step = 5.0`) kippt die `HeightMapShape3D`-Kollision beim Fluss-Carving bis zu 5 m vor der Brückenkante in den Graben ab. Da normale Straßen keinen eigenen Physics-Collider haben, sinken Fahrzeuge vor der Brücke durch den Asphalt hindurch; zusätzlich entstand Z-Fighting zwischen Zufahrtsstraße und Brücken-Deck.
+- **Ziel:** Saubere Lösung mit lokal feinerer Graben-Geometrie oder automatischer Trimesh-Kollision für Zufahrtsstraßen vor/hinter Brücken ohne Z-Fighting.
+
+---
+
+## 3. Platzhalter / Beobachten (für P2-M6)
 - **Multiplayer-Physik-Sync für Ladung & Kadaver auf fahrendem Pickup (Host/Client):** Position/Rotation von Ragdoll-Kadavern und Fässern auf der Ladefläche bei Bewegung über Netz sauber abgleichen.
 - **Tiefere Engine-/Shader-/Terrain-Optimierung (`40 -> 60 FPS`):** Falls Standard-Tweaks bei voller Welt/Co-op nicht ausreichen.
