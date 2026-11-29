@@ -259,26 +259,53 @@ func _ensure_overlay_colliders() -> void:
 	var parent := get_parent()
 	if parent == null:
 		return
+	var ignored_main := ["World", "Sun", "WorldEnvironment", "EditorWorldPreview", "WorldOverlays", "Orte", "Wild", "Auftraege", "Himmel", "CameraRig", "Spieler", "Pickup", "ATV"]
+	var scan_roots: Array[Node] = []
 	var overlays := parent.get_node_or_null("WorldOverlays")
-	if overlays == null:
-		return
+	if overlays != null:
+		scan_roots.append(overlays)
+	for child in parent.get_children():
+		if child is Node3D and not (child.name in ignored_main):
+			if not (child is Path3D) and not (child is Label3D) and not child.is_in_group("custom_dirt_roads"):
+				scan_roots.append(child)
+
 	var created := 0
-	var stack: Array[Node] = [overlays]
-	while not stack.is_empty():
-		var n: Node = stack.pop_back()
-		if n is Path3D or n is Label3D or n.is_in_group("custom_dirt_roads"):
-			continue
-		if n is Node3D and not (n as Node3D).visible:
-			continue
-		if n is MeshInstance3D:
-			var mi := n as MeshInstance3D
-			if mi.mesh != null and not _node_has_collision(mi, overlays):
-				mi.create_trimesh_collision()
-				created += 1
-		for ch in n.get_children():
-			stack.append(ch)
+	var prop_counts := {}
+	for root in scan_roots:
+		var stack: Array[Node] = [root]
+		while not stack.is_empty():
+			var n: Node = stack.pop_back()
+			if n is Path3D or n is Label3D or n is GPUParticles3D or n is CPUParticles3D or n is AudioStreamPlayer3D or n is Light3D or n.is_in_group("custom_dirt_roads"):
+				continue
+			if n.name in ["Vehicles", "MapMarkers"]:
+				continue
+			if n is Node3D and not (n as Node3D).visible:
+				continue
+			if n is MeshInstance3D:
+				var mi := n as MeshInstance3D
+				if mi.mesh != null and not _node_has_collision(mi, root):
+					mi.create_trimesh_collision()
+					for ch in mi.get_children():
+						if ch is StaticBody3D:
+							(ch as StaticBody3D).collision_layer = 1
+							(ch as StaticBody3D).collision_mask = 0
+					created += 1
+					var prop_label := str(root.name)
+					if root == overlays:
+						var cur: Node = mi
+						while cur != null and cur.get_parent() != overlays:
+							cur = cur.get_parent()
+						if cur != null:
+							prop_label = str(cur.name)
+					prop_counts[prop_label] = int(prop_counts.get(prop_label, 0)) + 1
+			for ch in n.get_children():
+				stack.append(ch)
 	if created > 0:
-		print("  Overlay-Collider erzeugt: %d" % created)
+		var names: Array[String] = []
+		for k in prop_counts:
+			names.append("%s(%d)" % [k, prop_counts[k]])
+		names.sort()
+		print("  Overlay-Collider aktiv: %d Meshes (collision_layer=1) auf %d Props: %s" % [created, names.size(), ", ".join(names)])
 
 
 func load_data() -> bool:

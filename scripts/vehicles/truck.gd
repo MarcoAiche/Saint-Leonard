@@ -282,9 +282,9 @@ func _on_bump(speed: float) -> void:
 	var protect := 0.35 if up.has("armor") else 1.0
 	if up.has("lift"):
 		protect *= 0.7
-	# nur wer im Gelände richtig rast, ruiniert das Auto (ca. 1 % pro 10 s bei 80 km/h)
-	if speed > 60.0:
-		GameState.truck.damage = minf(100.0, GameState.truck.damage + (speed - 60.0) * 0.0015 * protect)
+	# nur wer im Gelände richtig rast, ruiniert das Auto
+	if speed > 75.0:
+		GameState.truck.damage = minf(100.0, GameState.truck.damage + (speed - 75.0) * 0.0007 * protect)
 	# Ladung kann herunterfallen
 	if speed > 35.0 and not strapped and not cargo.is_empty() and randf() < (speed - 35.0) * 0.006:
 		_drop_cargo(cargo.back(), true)
@@ -294,7 +294,7 @@ func _on_crash(dv: float) -> void:
 	if not is_mine():
 		return
 	var protect := 0.5 if GameState.truck.upgrades.has("bullbar") else 1.0
-	GameState.truck.damage = minf(100.0, GameState.truck.damage + (dv - 8.0) * 1.5 * protect)
+	GameState.truck.damage = minf(100.0, GameState.truck.damage + maxf(0.0, dv - 12.0) * 0.45 * protect)
 
 
 func honk() -> void:

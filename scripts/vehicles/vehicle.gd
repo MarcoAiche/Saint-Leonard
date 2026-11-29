@@ -26,6 +26,7 @@ var _steer := 0.0
 var _steer_buffer: Array = []  # verzögerte Lenkung bei Alkohol
 var _surface_t := 0.0
 var _bump_t := 0.0
+var _crash_cd := 0.0
 var _last_vel := Vector3.ZERO
 var _engine: EngineSound
 var _dust: GPUParticles3D
@@ -248,9 +249,11 @@ func _physics_process(delta: float) -> void:
 			var at := Vector3(randf_range(-0.8, 0.8), 0, randf_range(-1.5, 1.5))
 			apply_impulse(global_basis.y * strength * randf_range(0.3, 1.0), global_basis * at)
 			_on_bump(spd)
-	# Aufprall erkennen
+	# Aufprall erkennen (mit Cooldown, damit ein Kontakt nicht pro Frame Schaden tickt)
+	_crash_cd = maxf(0.0, _crash_cd - delta)
 	var dv := (linear_velocity - _last_vel).length()
-	if dv > 9.0 and _last_vel.length() > 8.0:
+	if _crash_cd <= 0.0 and dv > 13.5 and _last_vel.length() > 11.0:
+		_crash_cd = 0.45
 		_on_crash(dv)
 	_last_vel = linear_velocity
 	_check_animal_hits(delta)

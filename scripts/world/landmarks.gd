@@ -70,6 +70,7 @@ func setup(w: WorldBuilder, g: Node) -> void:
 	_find_plots()
 	_find_checkpoint()
 	_build_props()
+	_setup_jagdwagen_campfire()
 
 
 func _place_pos(place_name: String, fallback: Vector2) -> Vector2:
@@ -1134,3 +1135,89 @@ func flash_butcher_zone(zone: Dictionary) -> void:
 				(ring_mi.material_override as StandardMaterial3D).albedo_color = Color(0.851, 0.169, 0.169, 1.0)
 				(fill_mi.material_override as StandardMaterial3D).albedo_color = Color(0.851, 0.169, 0.169, 0.36)
 		)
+
+
+func _setup_jagdwagen_campfire() -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var cf_node: Node3D = null
+	for ch in parent.get_children():
+		if ch is Node3D and str(ch.name).to_lower().begins_with("camp fire"):
+			cf_node = ch as Node3D
+			break
+	if cf_node == null:
+		var overlays := parent.get_node_or_null("WorldOverlays")
+		if overlays != null:
+			for ch in overlays.get_children():
+				if ch is Node3D and str(ch.name).to_lower().begins_with("camp fire"):
+					cf_node = ch as Node3D
+					break
+	if cf_node == null:
+		return
+	var fx := Node3D.new()
+	fx.name = "JagdwagenCampfireFX"
+	fx.position = cf_node.global_position
+	add_child(fx)
+
+	var flame_mesh := SphereMesh.new()
+	flame_mesh.radius = 0.22
+	flame_mesh.height = 0.52
+	var fmat := StandardMaterial3D.new()
+	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fmat.albedo_color = Color(1.0, 0.467, 0.067)
+	flame_mesh.material = fmat
+	var flame := MeshInstance3D.new()
+	flame.name = "Flame"
+	flame.mesh = flame_mesh
+	flame.position = Vector3(0, 0.35, 0)
+	fx.add_child(flame)
+	var ftw := fx.create_tween().set_loops()
+	ftw.tween_property(flame, "scale", Vector3(1.12, 1.25, 1.12), 0.16)
+	ftw.tween_property(flame, "scale", Vector3(0.88, 0.85, 0.88), 0.19)
+
+	var fl := OmniLight3D.new()
+	fl.name = "FireLight"
+	fl.position = Vector3(0, 0.6, 0)
+	fl.light_color = Color(0.910, 0.416, 0.125)
+	fl.light_energy = 1.8
+	fl.omni_range = 10.0
+	fx.add_child(fl)
+	var fl_tw := fx.create_tween().set_loops()
+	fl_tw.tween_property(fl, "light_energy", 2.3, 0.18)
+	fl_tw.tween_property(fl, "light_energy", 1.4, 0.22)
+
+	var sparks := GPUParticles3D.new()
+	sparks.name = "Sparks"
+	sparks.amount = 16
+	sparks.lifetime = 1.4
+	sparks.position = Vector3(0, 0.5, 0)
+	var spm := ParticleProcessMaterial.new()
+	spm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	spm.emission_sphere_radius = 0.25
+	spm.direction = Vector3.UP
+	spm.spread = 22.0
+	spm.initial_velocity_min = 0.9
+	spm.initial_velocity_max = 1.8
+	spm.gravity = Vector3(0, 0.2, 0)
+	sparks.process_material = spm
+	var sm := SphereMesh.new()
+	sm.radius = 0.03
+	sm.height = 0.06
+	var smat := StandardMaterial3D.new()
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.albedo_color = Color(1.0, 0.933, 0.533)
+	sm.material = smat
+	sparks.draw_pass_1 = sm
+	fx.add_child(sparks)
+
+	var fire_sfx := AudioStreamPlayer3D.new()
+	fire_sfx.name = "FireAudio"
+	fire_sfx.stream = Sfx.campfire()
+	fire_sfx.bus = &"Ambience" if AudioServer.get_bus_index(&"Ambience") >= 0 else &"Master"
+	fire_sfx.unit_size = 4.0
+	fire_sfx.max_distance = 18.0
+	fire_sfx.volume_db = -4.0
+	fire_sfx.autoplay = true
+	fx.add_child(fire_sfx)
+	print("  Campfire-FX aktiviert: %s at (%.2f, %.2f, %.2f) (Flame + OmniLight3D + Sparks + AudioStreamPlayer3D)" % [cf_node.name, fx.position.x, fx.position.y, fx.position.z])
