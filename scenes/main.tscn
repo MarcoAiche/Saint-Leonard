@@ -13,6 +13,11 @@
 [ext_resource type="Script" uid="uid://cm03tiqbc6ote" path="res://scripts/world/shop_station.gd" id="11_shop"]
 [ext_resource type="Script" uid="uid://b6x48v1hq2vw4" path="res://scripts/world/gasthaus.gd" id="12_gasthaus"]
 [ext_resource type="Script" uid="uid://dt3qcvqdrjiu2" path="res://scripts/world/fire_hall.gd" id="13_firehall"]
+[ext_resource type="PackedScene" uid="uid://c2p1oy2uvqhry" path="res://assets/models/buildings/Caravan by Poly by Google - aiDmjN8uOmA.glb" id="14_dp3eg"]
+[ext_resource type="PackedScene" uid="uid://bh7yk0a5kogc0" path="res://assets/models/props/Still life by Anonymous - 5rC8hxCXC9u.glb" id="15_0ld40"]
+[ext_resource type="PackedScene" uid="uid://676sla33b5q4" path="res://assets/models/props/Camp fire by Poly by Google - ceW6BDy5SAu.glb" id="16_gqmmt"]
+[ext_resource type="PackedScene" uid="uid://coq6hpd3ia2cg" path="res://assets/models/props/Camping Stuff by Don Carson - 3GSiSGRuyfT.glb" id="17_yc10j"]
+[ext_resource type="PackedScene" uid="uid://b6tewcd1pkaah" path="res://assets/models/props/Bar Table by Nick Slough - 5sbtN1v3sac.glb" id="18_jscy8"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.231373, 0.556863, 0.952941, 1)
@@ -35,7 +40,6 @@ ambient_light_energy = 0.55
 fog_light_color = Color(0.545098, 0.784314, 1, 1)
 fog_density = 0.0004
 fog_sky_affect = 0.0
-adjustment_enabled = false
 adjustment_saturation = 1.15
 
 [node name="Main" type="Node3D" unique_id=60648836]
@@ -162,11 +166,6 @@ transform = Transform3D(0.9966929, 0, 0.0812603, 0, 1, 0, -0.0812603, 0, 0.99669
 script = ExtResource("11_shop")
 station_type = "campfire"
 
-[node name="CaravanSpot" type="Node3D" parent="WorldOverlays/Shops" unique_id=1816969211]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 398.675, 96.624, 1536.321)
-script = ExtResource("11_shop")
-station_type = "caravan"
-
 [node name="ButcherFoodTruck" type="Node3D" parent="WorldOverlays/Shops" unique_id=1210071910]
 transform = Transform3D(-0.11778834, 0, -0.9930387, 0, 1, 0, 0.9930387, 0, -0.11778834, -37.05911, 57.36137, 99.96382)
 script = ExtResource("11_shop")
@@ -178,9 +177,24 @@ script = ExtResource("11_shop")
 station_type = "weapon_shack"
 
 [node name="TankstelleShell" type="Node3D" parent="WorldOverlays/Shops" unique_id=1759786500]
-transform = Transform3D(0.48396356, 0, -0.87508815, 0, 1, 0, 0.87508815, 0, 0.48396356, 3670.7, 17.388071, -3240.2324)
+transform = Transform3D(0.48396355, 0, -0.87508816, 0, 1, 0, 0.87508816, 0, 0.48396355, 3670.7, 17.388071, -3240.2324)
 script = ExtResource("11_shop")
 model_scale = 7.2964745
+
+[node name="Caravan by Poly by Google - aiDmjN8uOmA" parent="." unique_id=1139742872 instance=ExtResource("14_dp3eg")]
+transform = Transform3D(-0.20575362, 0.006225367, -0.011808133, 0.006188954, 0.20609163, 0.00081270357, 0.01182725, 0.00045656186, -0.20584615, 292.19104, 102.88332, 1558.711)
+
+[node name="Still life by Anonymous - 5rC8hxCXC9u" parent="." unique_id=1415147874 instance=ExtResource("15_0ld40")]
+transform = Transform3D(-5.1347322, 0, -3.0139802, 0, 5.9539523, 0, 3.0139802, 0, -5.1347322, 282.11282, 107.110016, 1549.1151)
+
+[node name="Camp fire by Poly by Google - ceW6BDy5SAu" parent="." unique_id=1029600250 instance=ExtResource("16_gqmmt")]
+transform = Transform3D(0.005053276, 0, -0.035846435, 0, 0.036200866, 0, 0.035846435, 0, 0.005053276, 291.26007, 102.18551, 1537.1421)
+
+[node name="Camping Stuff by Don Carson - 3GSiSGRuyfT" parent="." unique_id=1253936423 instance=ExtResource("17_yc10j")]
+transform = Transform3D(2.3678062, 0, 1.8139957, 0, 2.982799, 0, -1.8139957, 0, 2.3678062, 302.69043, 102.40307, 1526.0865)
+
+[node name="Bar Table by Nick Slough - 5sbtN1v3sac" parent="." unique_id=174185475 instance=ExtResource("18_jscy8")]
+transform = Transform3D(2.56309, 0, 0, 0, 2.547313, 0.2839494, 0, -0.2839494, 2.547313, 306.2235, 104.10635, 1545.7719)
 
 [editable path="WorldOverlays/MapMarkers"]
 [editable path="WorldOverlays/StLeonhardProps"]
