@@ -98,11 +98,12 @@ func _part(parent: Node3D, mesh: Mesh, color: Color, pos: Vector3, outline := fa
 func _build() -> void:
 	_facing_pivot = Node3D.new()
 	_facing_pivot.name = "FacingPivot"
-	_facing_pivot.rotation.y = PI * 0.5
+	_facing_pivot.rotation.y = 0.0
 	add_child(_facing_pivot)
 	if not outfit.get("uniform", false) and ResourceLoader.exists("res://assets/models/characters/redneck_player.glb"):
 		var glb_wrap := AssetLoader.load_model("res://assets/models/characters/redneck_player.glb", 1.8, func() -> Node3D: return Node3D.new(), false, render_layer)
 		_glb_root = glb_wrap
+		_glb_root.rotation.y = PI * 0.5
 		_facing_pivot.add_child(_glb_root)
 		_anim = AssetLoader.get_animation_player(_glb_root)
 		hand_anchor = Node3D.new()
@@ -311,6 +312,7 @@ func _dress_primitive(o: Dictionary, gut: float) -> void:
 
 func _build_glb(scene: PackedScene) -> void:
 	_glb_root = scene.instantiate() as Node3D
+	_glb_root.rotation.y = PI * 0.5
 	_facing_pivot.add_child(_glb_root)
 	var min_y := INF
 	var max_y := -INF
