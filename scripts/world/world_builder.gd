@@ -82,6 +82,7 @@ const DWELLINGS := ["yes", "house", "residential", "detached", "apartments", "fa
 
 var data: Dictionary
 var heights := PackedFloat32Array()
+var _base_heights := PackedFloat32Array()
 var classes := PackedByteArray()
 var kinds: Array = []
 var x0 := 0.0
@@ -257,6 +258,7 @@ func load_data() -> bool:
 	classes = Marshalls.base64_to_raw(g.classes)
 	kinds = g.kinds
 	border = to_v2_array(data.border)
+	_base_heights = heights.duplicate()
 	_index_roads()
 	_smooth_and_carve_roads()
 	_index_trees()
@@ -616,6 +618,31 @@ func slope_at(x: float, z: float) -> float:
 	var dx := height_at(x + 2.0, z) - height_at(x - 2.0, z)
 	var dz := height_at(x, z + 2.0) - height_at(x, z - 2.0)
 	return Vector2(dx, dz).length() / 4.0
+
+
+func _base_height_at(x: float, z: float) -> float:
+	var arr := _base_heights if not _base_heights.is_empty() else heights
+	var fx := clampf((x - x0) / step, 0.0, nx - 1.001)
+	var fz := clampf((z - z0) / step, 0.0, nz - 1.001)
+	var i := int(fx)
+	var j := int(fz)
+	var ax := fx - i
+	var az := fz - j
+	var o := j * nx + i
+	if ax + az <= 1.0:
+		return arr[o] + (arr[o + 1] - arr[o]) * ax + (arr[o + nx] - arr[o]) * az
+	var d := arr[o + nx + 1]
+	return d + (arr[o + nx] - d) * (1.0 - ax) + (arr[o + 1] - d) * (1.0 - az)
+
+
+func _base_slope_at(x: float, z: float) -> float:
+	var dx := _base_height_at(x + 2.0, z) - _base_height_at(x - 2.0, z)
+	var dz := _base_height_at(x, z + 2.0) - _base_height_at(x, z - 2.0)
+	return Vector2(dx, dz).length() / 4.0
+
+
+func _base_is_swamp(p: Vector2) -> bool:
+	return p.x < -120.0 and p.y < -80.0 and _base_height_at(p.x, p.y) < 16.0
 
 
 func ground_normal(x: float, z: float) -> Vector3:
@@ -2354,21 +2381,24 @@ func _build_foliage() -> void:
 					break
 				var px := cx * T_CHUNK + rng_t.randf() * T_CHUNK
 				var pz := cz * T_CHUNK + rng_t.randf() * T_CHUNK
+				var tsc := rng_t.randf_range(0.85, 1.25)
+				var rot := rng_t.randf() * TAU
+				var species_r := rng_t.randf()
+				var var_i := rng_t.randi()
 				if px < x0 + 5.0 or pz < z0 + 5.0 or px > max_x or pz > max_z:
 					continue
-				if kind_at(px, pz) in ["water", "parking", "industrial", "cemetery", "farmland"] or _near_farmland(px, pz, 1.5) or slope_at(px, pz) > 0.42:
+				if kind_at(px, pz) in ["water", "parking", "industrial", "cemetery", "farmland"] or _near_farmland(px, pz, 1.5) or _base_slope_at(px, pz) > 0.42:
 					continue
 				if road_info(Vector2(px, pz), 7.5).tier != 0 or _near_building(px, pz, 3.0) or _is_point_excluded(px, pz, 1.0):
 					continue
 				var py := height_at(px, pz) - 0.1
-				var tsc := rng_t.randf_range(0.85, 1.25)
-				var txf := Transform3D(Basis(Vector3.UP, rng_t.randf() * TAU).scaled(Vector3(tsc, tsc, tsc)), Vector3(px, py, pz))
-				if is_swamp(Vector2(px, pz)):
-					s_buckets[rng_t.randi() % 2].append(txf)
-				elif rng_t.randf() < 0.55:
-					p_buckets[rng_t.randi() % 3].append(txf)
+				var txf := Transform3D(Basis(Vector3.UP, rot).scaled(Vector3(tsc, tsc, tsc)), Vector3(px, py, pz))
+				if _base_is_swamp(Vector2(px, pz)):
+					s_buckets[var_i % 2].append(txf)
+				elif species_r < 0.55:
+					p_buckets[var_i % 3].append(txf)
 				else:
-					d_buckets[rng_t.randi() % 2].append(txf)
+					d_buckets[var_i % 2].append(txf)
 				total_trees += 1
 
 			var rng_r := RandomNumberGenerator.new()
@@ -2378,15 +2408,18 @@ func _build_foliage() -> void:
 					break
 				var px := cx * T_CHUNK + rng_r.randf() * T_CHUNK
 				var pz := cz * T_CHUNK + rng_r.randf() * T_CHUNK
+				var rot := rng_r.randf() * TAU
+				var rsc := rng_r.randf_range(0.8, 1.4)
+				var var_i := rng_r.randi() % 2
 				if px < x0 + 5.0 or pz < z0 + 5.0 or px > max_x or pz > max_z:
 					continue
-				if kind_at(px, pz) in ["water", "parking", "industrial", "cemetery", "farmland"] or _near_farmland(px, pz, 1.5) or slope_at(px, pz) > 0.42:
+				if kind_at(px, pz) in ["water", "parking", "industrial", "cemetery", "farmland"] or _near_farmland(px, pz, 1.5) or _base_slope_at(px, pz) > 0.42:
 					continue
 				if road_info(Vector2(px, pz), 6.5).tier != 0 or _near_building(px, pz, 3.0) or _is_point_excluded(px, pz, 0.5):
 					continue
 				var py := height_at(px, pz) - 0.1
-				var rxf := Transform3D(Basis(Vector3.UP, rng_r.randf() * TAU).scaled(Vector3.ONE * rng_r.randf_range(0.8, 1.4)), Vector3(px, py, pz))
-				r_buckets[rng_r.randi() % 2].append(rxf)
+				var rxf := Transform3D(Basis(Vector3.UP, rot).scaled(Vector3.ONE * rsc), Vector3(px, py, pz))
+				r_buckets[var_i].append(rxf)
 				total_rocks += 1
 
 			for i in 2:
@@ -2422,15 +2455,18 @@ func _build_foliage() -> void:
 					break
 				var px := cx * F_CHUNK + rng_b.randf() * F_CHUNK
 				var pz := cz * F_CHUNK + rng_b.randf() * F_CHUNK
+				var rot := rng_b.randf() * TAU
+				var bsc := rng_b.randf_range(0.85, 1.25)
+				var var_i := rng_b.randi() % 3
 				if px < x0 + 5.0 or pz < z0 + 5.0 or px > max_x or pz > max_z:
 					continue
-				if kind_at(px, pz) in ["water", "parking", "industrial", "cemetery", "farmland"] or _near_farmland(px, pz, 1.5) or slope_at(px, pz) > 0.42:
+				if kind_at(px, pz) in ["water", "parking", "industrial", "cemetery", "farmland"] or _near_farmland(px, pz, 1.5) or _base_slope_at(px, pz) > 0.42:
 					continue
 				if road_info(Vector2(px, pz), 6.5).tier != 0 or _near_building(px, pz, 3.0) or _is_point_excluded(px, pz, 0.5):
 					continue
 				var py := height_at(px, pz)
-				var bxf := Transform3D(Basis(Vector3.UP, rng_b.randf() * TAU).scaled(Vector3.ONE * rng_b.randf_range(0.85, 1.25)), Vector3(px, py, pz))
-				b_buckets[rng_b.randi() % 3].append(bxf)
+				var bxf := Transform3D(Basis(Vector3.UP, rot).scaled(Vector3.ONE * bsc), Vector3(px, py, pz))
+				b_buckets[var_i].append(bxf)
 				total_bushes += 1
 
 			var rng_g := RandomNumberGenerator.new()
@@ -2440,16 +2476,18 @@ func _build_foliage() -> void:
 					break
 				var px := cx * F_CHUNK + rng_g.randf() * F_CHUNK
 				var pz := cz * F_CHUNK + rng_g.randf() * F_CHUNK
+				var sc := rng_g.randf_range(0.85, 1.45)
+				var rot := rng_g.randf() * TAU
+				var var_i := rng_g.randi() % 2
 				if px < x0 + 5.0 or pz < z0 + 5.0 or px > max_x or pz > max_z:
 					continue
-				if kind_at(px, pz) in ["water", "parking", "industrial", "cemetery", "farmland"] or _near_farmland(px, pz, 1.5) or slope_at(px, pz) > 0.42:
+				if kind_at(px, pz) in ["water", "parking", "industrial", "cemetery", "farmland"] or _near_farmland(px, pz, 1.5) or _base_slope_at(px, pz) > 0.42:
 					continue
 				if road_info(Vector2(px, pz), 5.8).tier != 0 or _near_building(px, pz, 0.8):
 					continue
 				var py := height_at(px, pz) - 0.04
-				var sc := rng_g.randf_range(0.85, 1.45)
-				var gxf := Transform3D(Basis(Vector3.UP, rng_g.randf() * TAU).scaled(Vector3(sc, sc, sc)), Vector3(px, py, pz))
-				g_buckets[rng_g.randi() % 2].append(gxf)
+				var gxf := Transform3D(Basis(Vector3.UP, rot).scaled(Vector3(sc, sc, sc)), Vector3(px, py, pz))
+				g_buckets[var_i].append(gxf)
 				total_grass += 1
 
 			var rng_f := RandomNumberGenerator.new()
@@ -2459,15 +2497,18 @@ func _build_foliage() -> void:
 					break
 				var px := cx * F_CHUNK + rng_f.randf() * F_CHUNK
 				var pz := cz * F_CHUNK + rng_f.randf() * F_CHUNK
+				var rot := rng_f.randf() * TAU
+				var fsc := rng_f.randf_range(0.9, 1.3)
+				var var_i := rng_f.randi() % 2
 				if px < x0 + 5.0 or pz < z0 + 5.0 or px > max_x or pz > max_z:
 					continue
-				if kind_at(px, pz) in ["water", "parking", "industrial", "cemetery", "farmland"] or _near_farmland(px, pz, 1.5) or slope_at(px, pz) > 0.42:
+				if kind_at(px, pz) in ["water", "parking", "industrial", "cemetery", "farmland"] or _near_farmland(px, pz, 1.5) or _base_slope_at(px, pz) > 0.42:
 					continue
 				if road_info(Vector2(px, pz), 5.8).tier != 0 or _near_building(px, pz, 0.8):
 					continue
 				var py := height_at(px, pz) - 0.02
-				var fxf := Transform3D(Basis(Vector3.UP, rng_f.randf() * TAU).scaled(Vector3.ONE * rng_f.randf_range(0.9, 1.3)), Vector3(px, py, pz))
-				f_buckets[rng_f.randi() % 2].append(fxf)
+				var fxf := Transform3D(Basis(Vector3.UP, rot).scaled(Vector3.ONE * fsc), Vector3(px, py, pz))
+				f_buckets[var_i].append(fxf)
 				total_flowers += 1
 
 			for i in 2:
