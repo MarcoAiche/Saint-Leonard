@@ -493,8 +493,13 @@ func _start_game() -> void:
 	player.add_to_group("player_body")
 	add_child(player)
 	var p_xf := world.find_safe_spawn_transform(GameState.player_pos, GameState.player_rot_y, fb_player_pos, fb_player_yaw, 0.25)
+	var spawn_yaw := p_xf.basis.get_euler().y
+	var spawn_fwd := Vector3(-sin(spawn_yaw), 0.0, -cos(spawn_yaw)).normalized()
 	player.global_position = p_xf.origin
-	player.rotation.y = p_xf.basis.get_euler().y
+	player.rotation.y = 0.0
+	player.facing = spawn_fwd
+	if player.model:
+		player.model.rotation.y = atan2(spawn_fwd.x, spawn_fwd.z)
 	player.reset_physics_interpolation()
 	player.shot.connect(_on_shot)
 
@@ -575,7 +580,7 @@ func _start_game() -> void:
 	rig.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(rig)
 	player.attach_camera(rig)
-	rig.yaw = fb_player_yaw
+	rig.yaw = spawn_yaw
 	rig.set_target(player, 1.65, 5.0, false, _foot_fp)
 	if not GameState.about_to_save.is_connected(_sync_state_for_save):
 		GameState.about_to_save.connect(_sync_state_for_save)
@@ -812,7 +817,7 @@ func _select_slot(s: String, label: String) -> void:
 func _sync_state_for_save() -> void:
 	if player and is_instance_valid(player):
 		GameState.player_pos = seat_truck.global_position if seat_truck and is_instance_valid(seat_truck) else player.global_position
-		GameState.player_rot_y = player.rotation.y
+		GameState.player_rot_y = rig.yaw if rig and is_instance_valid(rig) else atan2(-player.facing.x, -player.facing.z)
 	var vs := {}
 	if car and is_instance_valid(car):
 		vs["truck"] = {
