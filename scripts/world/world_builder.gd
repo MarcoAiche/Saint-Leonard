@@ -299,10 +299,61 @@ func load_data() -> bool:
 	kinds = g.kinds
 	border = to_v2_array(data.border)
 	_base_heights = heights.duplicate()
+	_collect_custom_dirt_roads()
 	_index_roads()
 	_smooth_and_carve_roads()
 	_index_trees()
 	return true
+
+
+## Liest alle Path3D-Nodes der Gruppe "custom_dirt_roads" aus der Szene ein und hängt sie
+## als normale Schotter-/Feldwege (kind = "track", is_dirt) vor _index_roads() an data.roads an.
+func _collect_custom_dirt_roads() -> void:
+	if not is_inside_tree():
+		return
+	var nodes := get_tree().get_nodes_in_group("custom_dirt_roads")
+	if nodes.is_empty():
+		return
+	var added := 0
+	for n in nodes:
+		if not (n is Path3D):
+			continue
+		var path := n as Path3D
+		if path.curve == null or path.curve.point_count < 2:
+			continue
+		var baked := path.curve.get_baked_points()
+		if baked.size() < 2:
+			continue
+		var xf := path.global_transform
+		var pts: Array = []
+		var last_p := Vector2.ZERO
+		for i in baked.size():
+			var wp := xf * baked[i]
+			var p2 := Vector2(wp.x, wp.z)
+			if i == 0:
+				pts.append([p2.x, p2.y])
+				last_p = p2
+			elif i == baked.size() - 1:
+				if p2.distance_squared_to(last_p) > 0.04:
+					pts.append([p2.x, p2.y])
+			elif p2.distance_squared_to(last_p) >= 6.25:
+				pts.append([p2.x, p2.y])
+				last_p = p2
+		if pts.size() < 2:
+			continue
+		var rw := maxf(1.0, float(path.get_meta("road_width", 3.5)))
+		data.roads.append({
+			"kind": "track",
+			"width": rw,
+			"bridge": false,
+			"tunnel": false,
+			"name": String(path.name),
+			"pts": pts,
+		})
+		added += 1
+		print("  Custom Dirt Road: %s (%d Punkte, Breite %.1f m)" % [path.name, pts.size(), rw])
+	if added > 0:
+		print("  Custom Dirt Roads gesamt: %d" % added)
 
 
 ## Glättet Straßen-Höhenprofile entlang der Mittellinie und ebnet das Terrain unter Straßen
@@ -1617,7 +1668,7 @@ func _collect_building_exclusions() -> void:
 					if prop is Node3D and not seen_nodes.has(prop):
 						seen_nodes[prop] = true
 						_register_overlay_node(prop as Node3D)
-			elif child is Node3D and not seen_nodes.has(child):
+			elif child is Node3D and not (child is Path3D) and not child.is_in_group("custom_dirt_roads") and not seen_nodes.has(child):
 				seen_nodes[child] = true
 				_register_overlay_node(child as Node3D)
 	else:
@@ -1685,6 +1736,8 @@ func _collect_marker_zones(node: Node) -> void:
 
 
 func _register_overlay_node(node: Node3D) -> void:
+	if node is Path3D or node.is_in_group("custom_dirt_roads"):
+		return
 	if not node.visible:
 		return
 	var bounds := _compute_global_xz_bounds(node)
@@ -2410,9 +2463,9 @@ func _build_foliage() -> void:
 
 			var rng_t := RandomNumberGenerator.new()
 			rng_t.seed = _layer_seed(LAYER_TREES, cx, cz)
+			var base_tree_count := 0
 			for _i in 650:
-				var tree_count: int = p_buckets[0].size() + p_buckets[1].size() + p_buckets[2].size() + d_buckets[0].size() + d_buckets[1].size() + s_buckets[0].size() + s_buckets[1].size()
-				if tree_count >= 60:
+				if base_tree_count >= 60:
 					break
 				var px := cx * T_CHUNK + rng_t.randf() * T_CHUNK
 				var pz := cz * T_CHUNK + rng_t.randf() * T_CHUNK
@@ -2424,6 +2477,7 @@ func _build_foliage() -> void:
 					continue
 				if kind_at(px, pz) in ["water", "parking", "industrial", "cemetery", "farmland"] or _near_farmland(px, pz, 1.5) or _base_slope_at(px, pz) > 0.42:
 					continue
+				base_tree_count += 1
 				if road_info(Vector2(px, pz), 7.5).tier != 0 or _near_building(px, pz, 3.0) or _is_point_excluded(px, pz, 1.0):
 					continue
 				var py := height_at(px, pz) - 0.1
@@ -2438,8 +2492,9 @@ func _build_foliage() -> void:
 
 			var rng_r := RandomNumberGenerator.new()
 			rng_r.seed = _layer_seed(LAYER_ROCKS, cx, cz)
+			var base_rock_count := 0
 			for _i in 350:
-				if (r_buckets[0].size() + r_buckets[1].size()) >= 40:
+				if base_rock_count >= 40:
 					break
 				var px := cx * T_CHUNK + rng_r.randf() * T_CHUNK
 				var pz := cz * T_CHUNK + rng_r.randf() * T_CHUNK
@@ -2450,6 +2505,7 @@ func _build_foliage() -> void:
 					continue
 				if kind_at(px, pz) in ["water", "parking", "industrial", "cemetery", "farmland"] or _near_farmland(px, pz, 1.5) or _base_slope_at(px, pz) > 0.42:
 					continue
+				base_rock_count += 1
 				if road_info(Vector2(px, pz), 6.5).tier != 0 or _near_building(px, pz, 3.0) or _is_point_excluded(px, pz, 0.5):
 					continue
 				var py := height_at(px, pz) - 0.1
@@ -2485,8 +2541,9 @@ func _build_foliage() -> void:
 
 			var rng_b := RandomNumberGenerator.new()
 			rng_b.seed = _layer_seed(LAYER_BUSHES, cx, cz)
+			var base_bush_count := 0
 			for _i in 220:
-				if (b_buckets[0].size() + b_buckets[1].size() + b_buckets[2].size()) >= 42:
+				if base_bush_count >= 42:
 					break
 				var px := cx * F_CHUNK + rng_b.randf() * F_CHUNK
 				var pz := cz * F_CHUNK + rng_b.randf() * F_CHUNK
@@ -2497,6 +2554,7 @@ func _build_foliage() -> void:
 					continue
 				if kind_at(px, pz) in ["water", "parking", "industrial", "cemetery", "farmland"] or _near_farmland(px, pz, 1.5) or _base_slope_at(px, pz) > 0.42:
 					continue
+				base_bush_count += 1
 				if road_info(Vector2(px, pz), 6.5).tier != 0 or _near_building(px, pz, 3.0) or _is_point_excluded(px, pz, 0.5):
 					continue
 				var py := height_at(px, pz)
@@ -2506,8 +2564,9 @@ func _build_foliage() -> void:
 
 			var rng_g := RandomNumberGenerator.new()
 			rng_g.seed = _layer_seed(LAYER_GRASS, cx, cz)
+			var base_grass_count := 0
 			for _i in 950:
-				if (g_buckets[0].size() + g_buckets[1].size()) >= 550:
+				if base_grass_count >= 550:
 					break
 				var px := cx * F_CHUNK + rng_g.randf() * F_CHUNK
 				var pz := cz * F_CHUNK + rng_g.randf() * F_CHUNK
@@ -2518,6 +2577,7 @@ func _build_foliage() -> void:
 					continue
 				if kind_at(px, pz) in ["water", "parking", "industrial", "cemetery", "farmland"] or _near_farmland(px, pz, 1.5) or _base_slope_at(px, pz) > 0.42:
 					continue
+				base_grass_count += 1
 				if road_info(Vector2(px, pz), 5.8).tier != 0 or _near_building(px, pz, 0.8):
 					continue
 				var py := height_at(px, pz) - 0.04
@@ -2527,8 +2587,9 @@ func _build_foliage() -> void:
 
 			var rng_f := RandomNumberGenerator.new()
 			rng_f.seed = _layer_seed(LAYER_FLOWERS, cx, cz)
+			var base_flower_count := 0
 			for _i in 220:
-				if (f_buckets[0].size() + f_buckets[1].size()) >= 85:
+				if base_flower_count >= 85:
 					break
 				var px := cx * F_CHUNK + rng_f.randf() * F_CHUNK
 				var pz := cz * F_CHUNK + rng_f.randf() * F_CHUNK
@@ -2539,6 +2600,7 @@ func _build_foliage() -> void:
 					continue
 				if kind_at(px, pz) in ["water", "parking", "industrial", "cemetery", "farmland"] or _near_farmland(px, pz, 1.5) or _base_slope_at(px, pz) > 0.42:
 					continue
+				base_flower_count += 1
 				if road_info(Vector2(px, pz), 5.8).tier != 0 or _near_building(px, pz, 0.8):
 					continue
 				var py := height_at(px, pz) - 0.02
