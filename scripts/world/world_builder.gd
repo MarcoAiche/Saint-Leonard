@@ -259,10 +259,61 @@ func load_data() -> bool:
 	kinds = g.kinds
 	border = to_v2_array(data.border)
 	_base_heights = heights.duplicate()
+	_collect_custom_dirt_roads()
 	_index_roads()
 	_smooth_and_carve_roads()
 	_index_trees()
 	return true
+
+
+## Liest alle Path3D-Nodes der Gruppe "custom_dirt_roads" aus der Szene ein und hängt sie
+## als normale Schotter-/Feldwege (kind = "track", is_dirt) vor _index_roads() an data.roads an.
+func _collect_custom_dirt_roads() -> void:
+	if not is_inside_tree():
+		return
+	var nodes := get_tree().get_nodes_in_group("custom_dirt_roads")
+	if nodes.is_empty():
+		return
+	var added := 0
+	for n in nodes:
+		if not (n is Path3D):
+			continue
+		var path := n as Path3D
+		if path.curve == null or path.curve.point_count < 2:
+			continue
+		var baked := path.curve.get_baked_points()
+		if baked.size() < 2:
+			continue
+		var xf := path.global_transform
+		var pts: Array = []
+		var last_p := Vector2.ZERO
+		for i in baked.size():
+			var wp := xf * baked[i]
+			var p2 := Vector2(wp.x, wp.z)
+			if i == 0:
+				pts.append([p2.x, p2.y])
+				last_p = p2
+			elif i == baked.size() - 1:
+				if p2.distance_squared_to(last_p) > 0.04:
+					pts.append([p2.x, p2.y])
+			elif p2.distance_squared_to(last_p) >= 6.25:
+				pts.append([p2.x, p2.y])
+				last_p = p2
+		if pts.size() < 2:
+			continue
+		var rw := maxf(1.0, float(path.get_meta("road_width", 3.5)))
+		data.roads.append({
+			"kind": "track",
+			"width": rw,
+			"bridge": false,
+			"tunnel": false,
+			"name": String(path.name),
+			"pts": pts,
+		})
+		added += 1
+		print("  Custom Dirt Road: %s (%d Punkte, Breite %.1f m)" % [path.name, pts.size(), rw])
+	if added > 0:
+		print("  Custom Dirt Roads gesamt: %d" % added)
 
 
 ## Glättet Straßen-Höhenprofile entlang der Mittellinie und ebnet das Terrain unter Straßen
