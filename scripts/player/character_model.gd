@@ -20,6 +20,7 @@ var _cheeks: Array[MeshInstance3D] = []
 var _nose: MeshInstance3D
 var _soot := 0.0
 var _glb_root: Node3D
+var _facing_pivot: Node3D
 var _anim: AnimationPlayer
 var _skeleton: Skeleton3D
 var _ragdoll_bones: Array = []  # [{idx, rest, target}]
@@ -95,11 +96,14 @@ func _part(parent: Node3D, mesh: Mesh, color: Color, pos: Vector3, outline := fa
 
 
 func _build() -> void:
+	_facing_pivot = Node3D.new()
+	_facing_pivot.name = "FacingPivot"
+	_facing_pivot.rotation.y = PI * 0.5
+	add_child(_facing_pivot)
 	if not outfit.get("uniform", false) and ResourceLoader.exists("res://assets/models/characters/redneck_player.glb"):
 		var glb_wrap := AssetLoader.load_model("res://assets/models/characters/redneck_player.glb", 1.8, func() -> Node3D: return Node3D.new(), false, render_layer)
 		_glb_root = glb_wrap
-		_glb_root.rotation.y = PI * 0.5
-		add_child(_glb_root)
+		_facing_pivot.add_child(_glb_root)
 		_anim = AssetLoader.get_animation_player(_glb_root)
 		hand_anchor = Node3D.new()
 		hand_anchor.name = "HandAnchor"
@@ -122,30 +126,30 @@ func _build() -> void:
 	var body := CapsuleMesh.new()
 	body.radius = 0.3
 	body.height = 0.95
-	body_mesh = _part(self, body, shirt, Vector3(0, 1.15, 0))
+	body_mesh = _part(_facing_pivot, body, shirt, Vector3(0, 1.15, 0))
 	var gut := float(outfit.get("gut_belly", 0.35))
 	body_mesh.scale = Vector3(1.0 + gut * 0.28, 1.0, 1.0 + gut * 0.48)
 	body_mesh.position.z = gut * 0.05
 	if not dressed and str(outfit.get("preset", "")) == "overalls":
 		var bib := BoxMesh.new()
 		bib.size = Vector3(0.40, 0.46, 0.14)
-		_part(self, bib, outfit.pants, Vector3(0, 1.05, 0.20 + gut * 0.09))
+		_part(_facing_pivot, bib, outfit.pants, Vector3(0, 1.05, 0.20 + gut * 0.09))
 		var strap := BoxMesh.new()
 		strap.size = Vector3(0.08, 0.38, 0.08)
-		_part(self, strap, outfit.pants, Vector3(-0.14, 1.38, 0.18 + gut * 0.05))
+		_part(_facing_pivot, strap, outfit.pants, Vector3(-0.14, 1.38, 0.18 + gut * 0.05))
 	if outfit.jacket and not dressed:
 		var jk := CapsuleMesh.new()
 		jk.radius = 0.32
 		jk.height = 0.8
-		_part(self, jk, Color(0.45, 0.30, 0.18), Vector3(0, 1.2, 0))
+		_part(_facing_pivot, jk, Color(0.45, 0.30, 0.18), Vector3(0, 1.2, 0))
 	if outfit.uniform:
 		var vest := BoxMesh.new()
 		vest.size = Vector3(0.5, 0.45, 0.06)
-		_part(self, vest, Color(0.95, 0.85, 0.15), Vector3(0, 1.25, 0.28), false)
+		_part(_facing_pivot, vest, Color(0.95, 0.85, 0.15), Vector3(0, 1.25, 0.28), false)
 
 	head = Node3D.new()
 	head.position = Vector3(0, 1.82, 0)
-	add_child(head)
+	_facing_pivot.add_child(head)
 	var hm := SphereMesh.new()
 	hm.radius = 0.28
 	hm.height = 0.54
@@ -261,7 +265,7 @@ func _build() -> void:
 	for x in [-0.14, 0.14]:
 		var hip := Node3D.new()
 		hip.position = Vector3(x, 0.78, 0)
-		add_child(hip)
+		_facing_pivot.add_child(hip)
 		_part(hip, leg, pants, Vector3(0, -0.36, 0))
 		_part(hip, shoe, shoe_c, Vector3(0, -0.72, 0.05))
 		legs.append(hip)
@@ -274,7 +278,7 @@ func _build() -> void:
 	for x in [-0.38, 0.38]:
 		var shoulder := Node3D.new()
 		shoulder.position = Vector3(x, 1.5, 0)
-		add_child(shoulder)
+		_facing_pivot.add_child(shoulder)
 		var sleeve = Outfit.sleeve_color(o) if dressed else null
 		var arm_c: Color = sleeve if sleeve != null else (shirt if not outfit.jacket or dressed else Color(0.45, 0.30, 0.18))
 		_part(shoulder, arm, arm_c, Vector3(0, -0.3, 0))
@@ -301,14 +305,13 @@ func _dress_primitive(o: Dictionary, gut: float) -> void:
 	var sz := 1.78 * (1.0 + gut * 0.48)
 	bh.scale = Vector3(sx, 3.15, sz)
 	bh.position = Vector3(0, 0.675, gut * 0.05 - 0.02 * sz)
-	add_child(bh)
+	_facing_pivot.add_child(bh)
 	Outfit.build_body(bh, o, false, render_layer)
 
 
 func _build_glb(scene: PackedScene) -> void:
 	_glb_root = scene.instantiate() as Node3D
-	_glb_root.rotation.y = PI * 0.5
-	add_child(_glb_root)
+	_facing_pivot.add_child(_glb_root)
 	var min_y := INF
 	var max_y := -INF
 	for mi in _glb_root.find_children("*", "MeshInstance3D", true, false):
@@ -400,7 +403,7 @@ func _rel_xf(n: Node3D) -> Transform3D:
 
 ## Knochen-Transform (Skelettraum) -> Modellraum dieser Figur
 func _bone_model_xf(pose: Transform3D) -> Transform3D:
-	return _glb_root.transform * _rel_xf(_skeleton) * pose
+	return _facing_pivot.transform * _glb_root.transform * _rel_xf(_skeleton) * pose
 
 
 func _update_acc() -> void:
