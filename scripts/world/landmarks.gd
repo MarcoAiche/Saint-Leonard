@@ -936,7 +936,6 @@ func _build_hub_landmarks(I: Interactions) -> void:
 					pl.sitting = false
 		, null, cf_sn)
 		_log_hub_pos("Campfire & Rocking Chair", Vector2(cf_sn.global_position.x, cf_sn.global_position.z))
-		_add_caravan_spot()
 	else:
 		var cfspot := _find_hub_spot(pub_2d, 10.0, 45.0, 2.8, avoid)
 		if not cfspot.is_empty():
@@ -1021,7 +1020,6 @@ func _build_hub_landmarks(I: Interactions) -> void:
 					)
 			)
 			_log_hub_pos("Campfire & Rocking Chair", cp2)
-			_add_caravan_spot()
 
 	# 7. Green 4x4 ATV / Quad Bike am Camp Hub
 	var atv_m := _get_marker("AtvSpawn")
@@ -1136,53 +1134,3 @@ func flash_butcher_zone(zone: Dictionary) -> void:
 				(ring_mi.material_override as StandardMaterial3D).albedo_color = Color(0.851, 0.169, 0.169, 1.0)
 				(fill_mi.material_override as StandardMaterial3D).albedo_color = Color(0.851, 0.169, 0.169, 0.36)
 		)
-
-
-func _add_caravan_spot() -> void:
-	var car_sn := _get_shop_node("CaravanSpot")
-	if car_sn != null:
-		caravan_pos = car_sn.global_position
-		_log_hub_pos("CaravanSpot (Wohnwagen-Platzhalter)", Vector2(caravan_pos.x, caravan_pos.z))
-		return
-	var m4 := Vector2(pub.pos.x, pub.pos.z) if pub.has("pos") else Vector2.ZERO
-	var m3 := Vector2(plots[2].pos.x, plots[2].pos.z) if plots.size() >= 3 else m4 + Vector2(360.0, 170.0)
-	var fh_info := FireHall.find(world)
-	var ffk: Vector2 = fh_info.pos if not fh_info.is_empty() else m4 + Vector2(1550.0, 720.0)
-	var cx: float = m4.x + 0.4225 * (m3.x - m4.x)
-	var cz: float = m4.y + 1.5874 * (ffk.y - m4.y)
-	var y_center := world.height_at(cx, cz)
-	var y_min := y_center
-	for sx in [-5.0, 5.0]:
-		for sz in [-10.0, 10.0]:
-			y_min = minf(y_min, world.height_at(cx + sx, cz + sz))
-	var base_y := y_center
-	caravan_pos = Vector3(cx, base_y, cz)
-
-	var holder := Node3D.new()
-	holder.name = "CaravanSpot"
-	holder.position = caravan_pos
-	add_child(holder)
-
-	# Dezentes graues Hang-Fundament (verhindert schwebende Ecken am Hang)
-	var fund_h := maxf(4.0, (base_y - y_min) + 3.5)
-	_box(holder, Vector3(10.4, fund_h, 20.4), Vector3(0, -fund_h * 0.5 + 0.15, 0), Color(0.42, 0.43, 0.45), true)
-
-	var vis := AssetLoader.load_model("res://assets/models/landmarks/caravan_big.glb", 10.0, func() -> Node3D:
-		var fb := Node3D.new()
-		_box(fb, Vector3(10.0, 10.0, 20.0), Vector3(0, 5.0, 0), Color(0.95, 0.93, 0.88), true)
-		_box(fb, Vector3(10.16, 1.3, 20.16), Vector3(0, 5.2, 0), Color(0.72, 0.22, 0.16), false)
-		_box(fb, Vector3(10.2, 0.45, 20.2), Vector3(0, 10.05, 0), Color(0.78, 0.78, 0.76), false)
-		return fb
-	)
-	holder.add_child(vis)
-
-	var lbl := Label3D.new()
-	lbl.text = "WOHNWAGEN (PLATZHALTER)"
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.font_size = 72
-	lbl.outline_size = 14
-	lbl.modulate = Color(1.0, 0.95, 0.85)
-	lbl.position = Vector3(0, 11.4, 0)
-	holder.add_child(lbl)
-
-	_log_hub_pos("CaravanSpot (Wohnwagen-Platzhalter)", Vector2(cx, cz))

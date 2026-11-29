@@ -425,6 +425,33 @@ static func animal_call(kind: String) -> AudioStreamWAV:
 	return _cache[key]
 
 
+## Aggressives Wildschwein-Warngrunzen/-schnauben beim Angriff (State.CHARGE)
+static func boar_charge() -> AudioStreamWAV:
+	var key := "boar_charge"
+	if _cache.has(key):
+		return _cache[key]
+	var dur := 0.85
+	var n := int(RATE * dur)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4419
+	var lp := 0.0
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		# 3 schnelle, aggressive Grunzer mit rauem Schnauben
+		var burst := maxf(0.0, sin(PI * fmod(t * 3.55, 1.0)))
+		var freq := 82.0 + 42.0 * burst + 18.0 * sin(t * 55.0)
+		phase += TAU * freq / RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.18
+		var saw := fmod(phase / TAU, 1.0) * 2.0 - 1.0
+		var env := burst * sin(PI * (t / dur))
+		s[i] = clampf((saw * 0.45 + sign(sin(phase)) * 0.25 + lp * 0.9) * env, -1.0, 1.0) * 0.9
+	_cache[key] = _wav(s)
+	return _cache[key]
+
+
 ## Regen als Schleife
 static func rain() -> AudioStreamWAV:
 	if _cache.has("rain"):

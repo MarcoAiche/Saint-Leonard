@@ -96,7 +96,7 @@ var _content: Node3D
 var _obstacle_grid := {}
 var _trunk_shapes: Array[CollisionShape3D] = []
 var _rock_shapes: Array[CollisionShape3D] = []
-var _col_timer := 0.0
+var _last_col_pos := Vector3(INF, 0.0, INF)
 var _exclusion_rects: Array = []
 var _flatten_zones: Array = []
 var _exclusion_hash := ""
@@ -112,6 +112,7 @@ func _ready() -> void:
 		build()
 		_save_baked()
 	_setup_obstacle_colliders()
+	_ensure_overlay_colliders()
 	print("Welt bereit in %d ms" % (Time.get_ticks_msec() - t0))
 	if OS.get_cmdline_user_args().has("--bake-and-quit") and DisplayServer.get_name() != "headless":
 		get_tree().quit(0)
@@ -123,13 +124,9 @@ func _exit_tree() -> void:
 	_rock_shapes.clear()
 
 
-func _physics_process(delta: float) -> void:
+func _physics_process(_delta: float) -> void:
 	if _obstacle_grid.is_empty():
 		return
-	_col_timer -= delta
-	if _col_timer > 0.0:
-		return
-	_col_timer = 0.05
 	var center_pos := Vector3.ZERO
 	var found := false
 	var cam_rig := get_parent().get_node_or_null("CameraRig")
@@ -141,7 +138,8 @@ func _physics_process(delta: float) -> void:
 		if cam:
 			center_pos = cam.global_position
 			found = true
-	if found:
+	if found and center_pos.distance_squared_to(_last_col_pos) > 0.25:
+		_last_col_pos = center_pos
 		_update_obstacle_colliders(center_pos)
 
 
@@ -179,7 +177,7 @@ func _setup_obstacle_colliders() -> void:
 	var cyl := CylinderShape3D.new()
 	cyl.radius = 0.40
 	cyl.height = 4.0
-	for _i in 24:
+	for _i in 48:
 		var cs := CollisionShape3D.new()
 		cs.shape = cyl
 		cs.position = Vector3(0.0, -5000.0, 0.0)
@@ -188,7 +186,7 @@ func _setup_obstacle_colliders() -> void:
 
 	var sph := SphereShape3D.new()
 	sph.radius = 0.95
-	for _i in 8:
+	for _i in 16:
 		var cs := CollisionShape3D.new()
 		cs.shape = sph
 		cs.position = Vector3(0.0, -5000.0, 0.0)
@@ -239,6 +237,48 @@ func _update_obstacle_colliders(center: Vector3) -> void:
 			_rock_shapes[i].position = Vector3(v.x, v.y + 0.65, v.z)
 		else:
 			_rock_shapes[i].position = Vector3(0.0, -5000.0, 0.0)
+
+
+func _node_has_collision(node: Node, stop_at: Node) -> bool:
+	var cur := node.get_parent()
+	while cur != null and cur != stop_at:
+		if cur is CollisionObject3D:
+			return true
+		cur = cur.get_parent()
+	var stack: Array[Node] = [node]
+	while not stack.is_empty():
+		var c: Node = stack.pop_back()
+		if c is CollisionObject3D or c is CollisionShape3D:
+			return true
+		for ch in c.get_children():
+			stack.append(ch)
+	return false
+
+
+func _ensure_overlay_colliders() -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var overlays := parent.get_node_or_null("WorldOverlays")
+	if overlays == null:
+		return
+	var created := 0
+	var stack: Array[Node] = [overlays]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is Path3D or n is Label3D or n.is_in_group("custom_dirt_roads"):
+			continue
+		if n is Node3D and not (n as Node3D).visible:
+			continue
+		if n is MeshInstance3D:
+			var mi := n as MeshInstance3D
+			if mi.mesh != null and not _node_has_collision(mi, overlays):
+				mi.create_trimesh_collision()
+				created += 1
+		for ch in n.get_children():
+			stack.append(ch)
+	if created > 0:
+		print("  Overlay-Collider erzeugt: %d" % created)
 
 
 func load_data() -> bool:
@@ -2207,11 +2247,6 @@ func _index_buildings_cull() -> void:
 				_bld_cull_grid[key].append(entry)
 	for b in data.buildings:
 		add_poly.call(to_v2_array(b.pts))
-	# Platzhalter-Wohnwagen (300.3, 1536.3), 10m x 20m
-	add_poly.call(PackedVector2Array([
-		Vector2(295.3, 1526.3), Vector2(305.3, 1526.3),
-		Vector2(305.3, 1546.3), Vector2(295.3, 1546.3)
-	]))
 
 
 func _near_building(px: float, pz: float, margin := 3.0) -> bool:

@@ -47,6 +47,7 @@ var _threat: Node3D = null
 var _timer := 0.0
 var _think := 0.0
 var _attack_cd := 0.0
+var _charge_sfx_t := 0.0
 var _far_t := 0.0
 var _far_sleeping := false
 var _model: Node3D
@@ -137,10 +138,10 @@ func _build_model() -> void:
 			glb_path = "res://assets/models/animals/grizzly_bear.glb" if ResourceLoader.exists("res://assets/models/animals/grizzly_bear.glb") else "res://assets/animals/bear.glb"
 			target_h = 2.10
 		"boar":
-			glb_path = "res://assets/models/animals/boar.glb"
+			glb_path = "res://assets/animals/Boar by Poly by Google - 57fSWum6F1P.glb" if ResourceLoader.exists("res://assets/animals/Boar by Poly by Google - 57fSWum6F1P.glb") else "res://assets/models/animals/boar.glb"
 			target_h = 0.95
 		"rabbit":
-			glb_path = "res://assets/models/animals/rabbit.glb"
+			glb_path = "res://assets/animals/Cottontail rabbit by Poly by Google - 3vvONbRCuEF.glb" if ResourceLoader.exists("res://assets/animals/Cottontail rabbit by Poly by Google - 3vvONbRCuEF.glb") else "res://assets/models/animals/rabbit.glb"
 			target_h = 0.42
 		"mutant_rabbit":
 			glb_path = "res://assets/models/animals/mutant_rabbit.glb"
@@ -318,13 +319,21 @@ func _startle(pos: Vector3, who: Node3D) -> void:
 	var max_aggro := 50.0 if species == "boar" else (45.0 if species == "bear" else 28.0)
 	var player_near := cp != null and cp.global_position.distance_to(global_position) < max_aggro
 	if info.aggressive and player_near:
+		var was_charging := (state == State.CHARGE)
 		state = State.CHARGE
 		_threat = cp
 		_timer = 14.0
+		if species == "boar" and not was_charging:
+			_play_boar_charge_sfx()
 	else:
 		state = State.FLEE
 		_timer = _rng.randf_range(12.0, 20.0)
 	_call.play()
+
+
+func _play_boar_charge_sfx() -> void:
+	_charge_sfx_t = 2.0
+	Sfx.play_3d(self, Sfx.boar_charge(), 2.0, _rng.randf_range(0.92, 1.08), &"SFX", 75.0, 8.0)
 
 
 func _closest_player() -> Node3D:
@@ -430,6 +439,10 @@ func _physics_process(delta: float) -> void:
 	_think -= delta
 	_timer -= delta
 	_attack_cd -= delta
+	if state == State.CHARGE and species == "boar":
+		_charge_sfx_t -= delta
+		if _charge_sfx_t <= 0.0:
+			_play_boar_charge_sfx()
 	if _think <= 0.0:
 		_think = 0.25
 		_think_step()
@@ -551,9 +564,13 @@ func _play_anim(keywords: Array[String]) -> void:
 	if _anim == null:
 		return
 	var anims := _anim.get_animation_list()
+	var skip_lying := (state != State.DEAD)
 	for kw in keywords:
 		for anim_name in anims:
-			if str(anim_name).to_lower().contains(kw):
+			var lname := str(anim_name).to_lower()
+			if skip_lying and (lname.contains("death") or lname.contains("die") or lname.contains("sleep") or lname.contains("lie") or lname.contains("lay") or lname.contains("sit") or lname.contains("rest")):
+				continue
+			if lname.contains(kw):
 				if _anim.current_animation != anim_name:
 					_anim.play(anim_name, 0.2)
 				return
@@ -614,10 +631,13 @@ func hit(dmg: float, point: Vector3, dir: Vector3, shooter: Node3D = null) -> vo
 		var target_t := shooter if is_instance_valid(shooter) else _closest_player()
 		var t_dist := target_t.global_position.distance_to(global_position) if is_instance_valid(target_t) else INF
 		if info.get("aggressive", false) and (species != "boar" or t_dist < 50.0):
+			var was_charging := (state == State.CHARGE)
 			state = State.CHARGE
 			_threat = target_t
 			_threat_pos = point - dir * 30.0
 			_timer = 16.0
+			if species == "boar" and not was_charging:
+				_play_boar_charge_sfx()
 		else:
 			_startle(point - dir * 30.0, shooter)
 		for i in 4:
