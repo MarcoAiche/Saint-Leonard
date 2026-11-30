@@ -11,7 +11,7 @@ signal cargo_lost(node: Node3D)
 
 const TANK := 70.0
 const HITCH := Vector3(0, 0.04, -2.82)  # Anhängerkupplung (lokal, bündig unter L200-Heck)
-const BED_SLOTS := [Vector3(-0.30, 0.42, -1.55), Vector3(0.30, 0.42, -1.55), Vector3(-0.30, 0.42, -1.15), Vector3(0.30, 0.42, -1.95)]
+const BED_SLOTS := [Vector3(-0.25, 0.46, -1.75), Vector3(0.25, 0.46, -1.75), Vector3(-0.25, 0.46, -1.35), Vector3(0.25, 0.46, -2.10)]
 const SEATS := {driver = Vector3(0.42, 0.75, 0.25), passenger = Vector3(-0.42, 0.75, 0.25), bed_l = Vector3(-0.5, 0.9, -1.6), bed_r = Vector3(0.5, 0.9, -1.6)}
 
 var owner_name := ""
@@ -388,8 +388,11 @@ func set_strapped(on: bool) -> void:
 func _cargo_slot_transform(n: Node3D, slot_idx: int) -> Transform3D:
 	var lift := _body.position.y if _body else 0.0
 	var base: Vector3 = BED_SLOTS[mini(slot_idx, BED_SLOTS.size() - 1)]
-	var pos := Vector3(base.x, 0.48 + lift, base.z)
-	var rot := Vector3.ZERO if n.is_in_group("carryable_keg") else Vector3(0.0, PI * 0.45, PI * 0.5)
+	var pos := Vector3(base.x, 0.46 + lift, base.z)
+	var rot := Vector3.ZERO
+	if not n.is_in_group("carryable_keg"):
+		var has_skel := not n.find_children("*", "Skeleton3D", true, false).is_empty()
+		rot = Vector3(0.0, PI * 0.5, 0.0 if has_skel else PI * 0.5)
 	return Transform3D(Basis.from_euler(rot), pos)
 
 

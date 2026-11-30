@@ -814,7 +814,6 @@ func die(dir: Vector3, launch := false) -> Node3D:
 	c.world = world
 	get_parent().add_child(c)
 	c.global_transform = global_transform
-	c.global_position.y += 0.30
 	var limbs := []
 	if _glb_root == null:
 		if is_instance_valid(_head):
