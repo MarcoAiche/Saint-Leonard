@@ -1024,7 +1024,7 @@ func _nearest_carcass(r: float) -> Carcass:
 	var best: Carcass = null
 	var bd := r
 	for c in get_tree().get_nodes_in_group("carcass"):
-		if c.carried or c.get_parent() is Truck:
+		if c.carried or (car and c in car.cargo) or (trailer and c in trailer.cargo):
 			continue
 		var d: float = c.global_position.distance_to(player.global_position)
 		if d < bd:
@@ -1038,7 +1038,7 @@ func _nearest_keg(max_dist: float) -> Node3D:
 	var bd := max_dist
 	for node in get_tree().get_nodes_in_group("carryable_keg"):
 		var k := node as Node3D
-		if k == null or k == player.carrying or k.get_parent() == car or k.get_parent() == trailer:
+		if k == null or k == player.carrying or (car and k in car.cargo) or (trailer and k in trailer.cargo):
 			continue
 		var d := k.global_position.distance_to(player.global_position)
 		if d < bd:
@@ -1067,11 +1067,15 @@ func _cargo_action() -> void:
 		return
 	if trailer and not player.carrying and _nearest_carcass(2.8) == null and _nearest_keg(2.8) == null and trailer.global_position.distance_to(player.global_position) < 3.5 and not trailer.cargo.is_empty():
 		var un := trailer.unload_last()
-		trailer.remove_child(un)
-		add_child(un)
+		if un.get_parent() != self:
+			if un.get_parent():
+				un.get_parent().remove_child(un)
+			add_child(un)
 		un.scale = Vector3.ONE
 		if un is Carcass or un.is_in_group("carryable_keg"):
-			if un.is_in_group("carryable_keg"):
+			if un is Carcass:
+				(un as Carcass).set_carried(true)
+			elif un.is_in_group("carryable_keg"):
 				_set_keg_carry_offset(un, true)
 			player.carrying = un
 		else:
@@ -1107,11 +1111,15 @@ func _cargo_action() -> void:
 	if car.global_position.distance_to(player.global_position) < 5.0 and not car.cargo.is_empty():
 		var n := car.unload_last()
 		if n:
-			car.remove_child(n)
-			add_child(n)
+			if n.get_parent() != self:
+				if n.get_parent():
+					n.get_parent().remove_child(n)
+				add_child(n)
 			n.scale = Vector3.ONE
 			if n is Carcass or n.is_in_group("carryable_keg"):
-				if n.is_in_group("carryable_keg"):
+				if n is Carcass:
+					(n as Carcass).set_carried(true)
+				elif n.is_in_group("carryable_keg"):
 					_set_keg_carry_offset(n, true)
 				player.carrying = n
 				player.hand.select("none")

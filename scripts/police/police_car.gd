@@ -23,7 +23,8 @@ var _officer: CharacterModel
 func _ready() -> void:
 	super._ready()
 	mass = 1500.0
-	center_of_mass = Vector3(0, -0.35, 0.1)
+	center_of_mass = Vector3(0, -0.40, 0.12)
+	_base_friction = 2.7
 	max_engine_force = 7000.0
 	top_speed_kmh = 150.0
 	_build()

@@ -20,6 +20,8 @@ var puppet := false  # Anhänger eines anderen Spielers: Lage kommt übers Netz
 var _joint: PinJoint3D
 var _straps: Node3D
 var _bump_t := 0.0
+var _surface_t := 0.0
+var _wheels: Array[VehicleWheel3D] = []
 var _color := Color(0.30, 0.32, 0.36)
 
 
@@ -67,12 +69,20 @@ func _box(size: Vector3, pos: Vector3, col: Color, parent: Node3D = self) -> Mes
 
 
 func _build() -> void:
-	var cs := CollisionShape3D.new()
-	var bs := BoxShape3D.new()
-	bs.size = Vector3(1.8, 0.5, 2.4)
-	cs.shape = bs
-	cs.position = Vector3(0, 0.45, 0)
-	add_child(cs)
+	for sp in [
+		[Vector3(1.80, 0.12, 2.40), Vector3(0, 0.45, 0.0)],     # Holzboden
+		[Vector3(0.08, 0.42, 2.40), Vector3(-0.87, 0.70, 0.0)], # Linke Bordwand
+		[Vector3(0.08, 0.42, 2.40), Vector3(0.87, 0.70, 0.0)],  # Rechte Bordwand
+		[Vector3(1.80, 0.42, 0.08), Vector3(0, 0.70, 1.17)],    # Stirnwand
+		[Vector3(1.80, 0.36, 0.08), Vector3(0, 0.67, -1.17)],   # Heckklappe
+		[Vector3(0.16, 0.14, 1.30), Vector3(0, 0.38, 1.80)],    # Deichsel
+	]:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = sp[0]
+		cs.shape = bs
+		cs.position = sp[1]
+		add_child(cs)
 	var dark := Color(0.12, 0.12, 0.13)
 	_box(Vector3(1.8, 0.12, 2.4), Vector3(0, 0.45, 0), Color(0.45, 0.33, 0.2))  # Holzboden
 	for x in [-0.9, 0.9]:
@@ -94,10 +104,12 @@ func _build() -> void:
 		w.suspension_travel = 0.18
 		w.suspension_stiffness = 45.0
 		w.suspension_max_force = 9000.0
-		w.damping_compression = 2.2
-		w.damping_relaxation = 2.6
+		w.damping_compression = 3.2
+		w.damping_relaxation = 4.0
 		w.wheel_friction_slip = 2.4
+		w.wheel_roll_influence = 0.08
 		add_child(w)
+		_wheels.append(w)
 		var tire := CylinderMesh.new()
 		tire.top_radius = 0.36
 		tire.bottom_radius = 0.36
@@ -114,11 +126,34 @@ func _build() -> void:
 	_straps.visible = false
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if puppet:
 		return
 	brake = 0.0 if towed_by else 80.0  # abgestellt: Feststellbremse am Hang
-	_check_cargo(_delta)
+	_surface_t -= delta
+	if _surface_t <= 0.0 and world:
+		_surface_t = 0.25
+		_update_surface()
+	_check_cargo(delta)
+
+
+func _update_surface() -> void:
+	var p := Vector2(global_position.x, global_position.z)
+	var info := world.road_info(p, 1.5)
+	var wet := GameState.wetness
+	var f := 2.4
+	match info.tier:
+		WorldBuilder.TIER_MAIN, WorldBuilder.TIER_VILLAGE:
+			f = 2.4 * (1.0 - 0.15 * wet)
+		WorldBuilder.TIER_DIRT:
+			f = 1.9 * (1.0 - 0.35 * wet)
+		WorldBuilder.TIER_EXTREME:
+			f = 1.2 * (1.0 - 0.45 * wet)
+		_:
+			f = 1.65 * (1.0 - 0.5 * wet)
+	for w in _wheels:
+		if is_instance_valid(w):
+			w.wheel_friction_slip = f
 
 
 # ------------------------------------------------------------------ Kuppeln
@@ -169,19 +204,75 @@ func has_space() -> bool:
 	return cargo.size() < SLOTS.size()
 
 
+func _cargo_slot_transform(n: Node3D, slot_idx: int) -> Transform3D:
+	var base: Vector3 = SLOTS[mini(slot_idx, SLOTS.size() - 1)]
+	var pos := Vector3(base.x, 0.58, base.z)
+	var rot := Vector3.ZERO if n.is_in_group("carryable_keg") else Vector3(0.0, PI * 0.45, PI * 0.5)
+	return Transform3D(Basis.from_euler(rot), pos)
+
+
+func _lock_cargo_strapped(n: Node3D, slot_idx: int) -> void:
+	if n is Carcass:
+		(n as Carcass).set_carried(true)
+	elif n is RigidBody3D:
+		var rb := n as RigidBody3D
+		rb.freeze = true
+		rb.collision_layer = 0
+		rb.collision_mask = 0
+		rb.linear_velocity = Vector3.ZERO
+		rb.angular_velocity = Vector3.ZERO
+	if n.get_parent() != self:
+		if n.get_parent():
+			n.get_parent().remove_child(n)
+		add_child(n)
+	n.transform = _cargo_slot_transform(n, slot_idx)
+
+
+func _release_cargo_free(n: Node3D) -> void:
+	var host := get_parent() if get_parent() != null else self
+	var xf := n.global_transform
+	if n.get_parent() != host:
+		if n.get_parent():
+			n.get_parent().remove_child(n)
+		host.add_child(n)
+		n.global_transform = xf
+	if n is Carcass:
+		(n as Carcass).set_carried(false)
+	elif n is RigidBody3D:
+		var rb := n as RigidBody3D
+		rb.freeze = false
+		rb.collision_layer = 16
+		rb.collision_mask = 1 | 4 | 16
+	if n is RigidBody3D:
+		var rb2 := n as RigidBody3D
+		rb2.sleeping = false
+		rb2.linear_velocity = linear_velocity
+		rb2.angular_velocity = Vector3.ZERO
+
+
 func load_cargo(n: Node3D) -> bool:
 	if not has_space():
 		return false
 	if n is Carcass:
-		(n as Carcass).set_carried(true)
-	if n.get_parent():
-		n.get_parent().remove_child(n)
-	add_child(n)
-	n.position = SLOTS[cargo.size()]
-	n.rotation = Vector3(0, PI / 2, 0)
-	if n is Carcass:
 		n.scale = Vector3.ONE * clampf(1.0 / Animal.SPECIES[n.species].size, 0.5, 1.0)
+	elif n.is_in_group("carryable_keg"):
+		n.scale = Vector3.ONE
+	var idx := cargo.size()
 	cargo.append(n)
+	if strapped:
+		_lock_cargo_strapped(n, idx)
+	else:
+		var host := get_parent() if get_parent() != null else self
+		if n.get_parent() != host:
+			if n.get_parent():
+				n.get_parent().remove_child(n)
+			host.add_child(n)
+		var local_xf := _cargo_slot_transform(n, idx)
+		if is_inside_tree():
+			n.global_transform = global_transform * local_xf
+		else:
+			n.transform = local_xf
+		_release_cargo_free(n)
 	return true
 
 
@@ -194,38 +285,34 @@ func unload_last() -> Node3D:
 func set_strapped(on: bool) -> void:
 	strapped = on
 	_straps.visible = on
+	for i in cargo.size():
+		var n := cargo[i]
+		if not is_instance_valid(n):
+			continue
+		if on:
+			_lock_cargo_strapped(n, i)
+		else:
+			_release_cargo_free(n)
 
 
 func _drop_cargo(n: Node3D) -> void:
 	cargo.erase(n)
-	var xf := n.global_transform
-	remove_child(n)
-	get_parent().add_child(n)
-	n.global_transform = xf
-	n.scale = Vector3.ONE
-	if n is Carcass:
-		(n as Carcass).set_carried(false)
-		(n as RigidBody3D).linear_velocity = linear_velocity * 0.7 + Vector3.UP * 3.0
+	_release_cargo_free(n)
 	cargo_lost.emit(n)
 
 
-var _last_vel := Vector3.ZERO
-
-
-## Ungesicherte Ladung fällt NUR bei extremen G-Kräften, Crash, starkem Drift oder Überschlag herunter
-func _check_cargo(delta: float) -> void:
-	if cargo.is_empty() or strapped:
-		_last_vel = linear_velocity
-		return
-	if global_basis.y.y < 0.45:
-		_drop_cargo(cargo.back())
-		_last_vel = linear_velocity
-		return
-	var g_accel := (linear_velocity - _last_vel).length() / maxf(delta, 0.005)
-	_last_vel = linear_velocity
-	var spd := linear_velocity.length() * 3.6
-	if g_accel > 28.0 or (spd > 65.0 and angular_velocity.length() > 3.2):
-		_drop_cargo(cargo.back())
+## Prüft ob physische Ladung aus der Anhänger-Ladefläche gefallen ist
+func _check_cargo(_delta: float) -> void:
+	for n in cargo.duplicate():
+		if not is_instance_valid(n) or n.is_queued_for_deletion():
+			cargo.erase(n)
+			continue
+		if strapped:
+			continue
+		var lp := to_local(n.global_position)
+		if absf(lp.x) > 1.25 or absf(lp.z) > 1.65 or lp.y < -0.35 or lp.y > 2.4:
+			cargo.erase(n)
+			cargo_lost.emit(n)
 
 
 ## Ladung eines fremden Anhängers andeuten (Mehrspieler)

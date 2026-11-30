@@ -50,7 +50,7 @@ func _ready() -> void:
 	collision_layer = 4
 	collision_mask = 1 | 2 | 4 | 8 | 16
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	angular_damp = 0.8
+	angular_damp = 0.95
 	contact_monitor = true
 	max_contacts_reported = 4
 	_engine = EngineSound.new()
@@ -77,10 +77,10 @@ func _add_wheel(pos: Vector3, radius: float, steer: bool, tire_c: Color, rim_c: 
 	w.suspension_travel = 0.25
 	w.suspension_stiffness = 40.0
 	w.suspension_max_force = 18000.0
-	w.damping_compression = 2.0
-	w.damping_relaxation = 2.5
+	w.damping_compression = 3.6
+	w.damping_relaxation = 4.5
 	w.wheel_friction_slip = _base_friction
-	w.wheel_roll_influence = 0.1
+	w.wheel_roll_influence = 0.08
 	add_child(w)
 	var tire := CylinderMesh.new()
 	tire.top_radius = radius
@@ -220,10 +220,10 @@ func _physics_process(delta: float) -> void:
 	_on_drive(delta, throttle, v)
 
 	var speed_t := clampf(absf(v) / 110.0, 0.0, 1.0)
-	var steer_limit := max_steer * lerpf(1.0, 0.16, pow(speed_t, 1.3))
+	var steer_limit := max_steer * lerpf(1.0, 0.22, pow(speed_t, 1.2))
 	var target_steer := steer_in * steer_limit
 	var fast_return := absf(steer_in) < 0.05 or (steer_in * _steer < 0.0)
-	var steer_rate := 6.5 if fast_return else 4.2
+	var steer_rate := 7.5 if fast_return else 4.5
 	_steer = move_toward(_steer, target_steer, delta * steer_rate)
 	steering = _steer
 
@@ -245,7 +245,7 @@ func _physics_process(delta: float) -> void:
 		_bump_t -= delta
 		if _bump_t <= 0.0 and spd > 15.0 and _wheels_on_ground() >= 2:
 			_bump_t = randf_range(0.15, 0.5)
-			var strength := (spd - 15.0) * (1.8 if surface.tier == WorldBuilder.TIER_EXTREME else 1.0) * mass * 0.012
+			var strength := (spd - 15.0) * (1.8 if surface.tier == WorldBuilder.TIER_EXTREME else 1.0) * mass * 0.007
 			var at := Vector3(randf_range(-0.8, 0.8), 0, randf_range(-1.5, 1.5))
 			apply_impulse(global_basis.y * strength * randf_range(0.3, 1.0), global_basis * at)
 			_on_bump(spd)
@@ -294,17 +294,19 @@ func _update_surface() -> void:
 	var info := world.road_info(p, 1.5)
 	surface = {tier = info.tier, kind = info.kind}
 	var wet := GameState.wetness
-	var f := 2.8
+	var f := _base_friction
 	match info.tier:
-		WorldBuilder.TIER_MAIN, WorldBuilder.TIER_VILLAGE:
-			f = 2.8 * (1.0 - 0.15 * wet)
+		WorldBuilder.TIER_MAIN:
+			f = _base_friction * (1.0 - 0.15 * wet)
+		WorldBuilder.TIER_VILLAGE:
+			f = _base_friction * 0.95 * (1.0 - 0.18 * wet)
 		WorldBuilder.TIER_DIRT:
-			f = 2.3 * (1.0 - 0.35 * wet) * offroad_mult
+			f = _base_friction * 0.80 * (1.0 - 0.35 * wet) * offroad_mult
 		WorldBuilder.TIER_EXTREME:
-			f = 1.25 * (1.0 - 0.45 * wet) * offroad_mult * offroad_mult
+			f = _base_friction * 0.48 * (1.0 - 0.45 * wet) * offroad_mult * offroad_mult
 		_:
 			var kind := world.kind_at(p.x, p.y)
-			f = (1.7 if kind == "forest" else 2.0) * (1.0 - 0.5 * wet) * offroad_mult
+			f = _base_friction * (0.62 if kind == "forest" else 0.72) * (1.0 - 0.5 * wet) * offroad_mult
 	f *= grip_mult
 	for w in wheels:
 		w.wheel_friction_slip = f

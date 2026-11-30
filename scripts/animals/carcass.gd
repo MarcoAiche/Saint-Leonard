@@ -31,20 +31,25 @@ func _ready() -> void:
 	var s: float = info.size * (1.5 if (species == "deer" and male) else 1.0)
 	mass = 60.0 * s * s
 	var cs := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(0.6, 0.6, 1.4) * s
-	cs.shape = box
-	cs.position.y = 0.8 * s
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.22 * s
+	cap.height = 1.15 * s
+	cs.shape = cap
+	cs.rotation.x = PI / 2.0
+	cs.position = Vector3.ZERO
 	add_child(cs)
-	angular_damp = 2.8
-	linear_damp = 0.5
+	angular_damp = 1.8
+	linear_damp = 0.35
+	can_sleep = true
 
 
 func take_model(m: Node3D, limbs: Array = []) -> void:
 	model = m
 	m.get_parent().remove_child(m)
 	add_child(m)
-	m.position = Vector3.ZERO
+	var info: Dictionary = Animal.SPECIES[species]
+	var s: float = info.size * (1.5 if (species == "deer" and male) else 1.0)
+	m.position = Vector3(0.0, -0.45 * s, 0.0)
 	_limb_nodes.clear()
 	for ln in limbs:
 		if ln is Node3D and is_instance_valid(ln):
@@ -54,9 +59,7 @@ func take_model(m: Node3D, limbs: Array = []) -> void:
 func start_ragdoll(impulse: Vector3) -> void:
 	if model == null or _ragdoll_frozen:
 		return
-	if species == "deer" and ResourceLoader.exists("res://assets/animals/deer_ragdoll.tscn"):
-		if _start_tscn_ragdoll("res://assets/animals/deer_ragdoll.tscn", impulse):
-			return
+	rotation.z = PI * 0.5
 	var skel := model.find_children("*", "Skeleton3D", true, false)
 	if not skel.is_empty() and skel[0] is Skeleton3D:
 		_start_skeleton_ragdoll(skel[0] as Skeleton3D, impulse)
@@ -111,24 +114,12 @@ func _start_tscn_ragdoll(tscn_path: String, impulse: Vector3) -> bool:
 	return true
 
 
-func _start_skeleton_ragdoll(skel: Skeleton3D, _impulse: Vector3) -> void:
-	var anims := model.find_children("*", "AnimationPlayer", true, false)
-	for ap in anims:
+func _start_skeleton_ragdoll(_skel: Skeleton3D, _impulse: Vector3) -> void:
+	_ragdoll_skel = null
+	_ragdoll_bones.clear()
+	for ap in model.find_children("*", "AnimationPlayer", true, false):
 		if ap is AnimationPlayer:
 			(ap as AnimationPlayer).stop()
-	_ragdoll_skel = skel
-	_ragdoll_bones.clear()
-	_skel_blend = 0.0
-	for i in skel.get_bone_count():
-		var low := skel.get_bone_name(i).to_lower()
-		var is_head := low.contains("neck") or low.contains("head")
-		var is_limb := low.contains("thigh") or low.contains("leg") or low.contains("shin") or low.contains("calf") or low.contains("foot") or low.contains("shoulder") or low.contains("arm")
-		if not is_head and not is_limb:
-			continue
-		var rest := skel.get_bone_pose_rotation(i)
-		var limp_q := Quaternion(Vector3.RIGHT, randf_range(0.35, 0.65) * (1.0 if is_head else -1.0))
-		limp_q = limp_q * Quaternion(Vector3.FORWARD, randf_range(-0.3, 0.3))
-		_ragdoll_bones.append({idx = i, rest = rest, target = rest * limp_q})
 
 
 func _start_procedural_ragdoll(impulse: Vector3) -> void:
@@ -215,21 +206,8 @@ const BLUEPRINT_PRICES := {
 }
 
 
-func _physics_process(delta: float) -> void:
-	if carried or world == null:
-		return
-	if _ragdoll_skel and is_instance_valid(_ragdoll_skel) and _skel_blend < 1.0 and not _ragdoll_bones.is_empty():
-		_skel_blend = minf(1.0, _skel_blend + delta * 3.2)
-		var w := smoothstep(0.0, 1.0, _skel_blend)
-		for b in _ragdoll_bones:
-			_ragdoll_skel.set_bone_pose_rotation(int(b.idx), (b.rest as Quaternion).slerp(b.target as Quaternion, w))
-	if not _ragdoll_frozen:
-		_ragdoll_t += delta
-		var spd := _ragdoll_root_pb.linear_velocity.length() if (_ragdoll_sim != null and is_instance_valid(_ragdoll_root_pb)) else linear_velocity.length()
-		_calm_t = (_calm_t + delta) if spd < 0.15 else 0.0
-		if _ragdoll_t >= 4.5 or (_ragdoll_t >= 1.2 and _calm_t >= 1.0):
-			freeze_ragdoll()
-	if freeze:
+func _physics_process(_delta: float) -> void:
+	if carried or world == null or freeze:
 		return
 	var gy := world.height_at(global_position.x, global_position.z)
 	if global_position.y < gy:
@@ -271,6 +249,8 @@ func set_carried(on: bool) -> void:
 				rb.queue_free()
 		_limb_bodies.clear()
 	freeze = on
+	if not on:
+		sleeping = false
 	collision_layer = 0 if on else 16
 	collision_mask = 0 if on else (1 | 4 | 16)
 

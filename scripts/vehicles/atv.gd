@@ -16,7 +16,7 @@ func _ready() -> void:
 		return
 	super._ready()
 	mass = 420.0
-	center_of_mass = Vector3(0, -0.25, 0.0)
+	center_of_mass = Vector3(0, -0.30, 0.02)
 	max_engine_force = 3200.0
 	top_speed_kmh = 95.0
 	max_steer = 0.65
@@ -49,7 +49,10 @@ func _ready() -> void:
 		var w := _add_wheel(p, 0.32, p.z > 0, Color(0.118, 0.125, 0.133), Color(0.45, 0.48, 0.50), 0.24)
 		w.wheel_rest_length = 0.22
 		w.suspension_travel = 0.20
-		w.suspension_stiffness = 48.0
+		w.suspension_stiffness = 52.0
+		w.damping_compression = 3.4
+		w.damping_relaxation = 4.2
+		w.wheel_roll_influence = 0.06
 
 	seat_marker = Marker3D.new()
 	seat_marker.name = "SeatMarker"

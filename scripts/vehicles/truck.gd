@@ -11,7 +11,7 @@ signal cargo_lost(node: Node3D)
 
 const TANK := 70.0
 const HITCH := Vector3(0, 0.04, -2.82)  # Anhängerkupplung (lokal, bündig unter L200-Heck)
-const BED_SLOTS := [Vector3(-0.45, 0.55, -1.25), Vector3(0.45, 0.55, -1.25), Vector3(-0.45, 0.55, -2.0), Vector3(0.45, 0.55, -2.0)]
+const BED_SLOTS := [Vector3(-0.30, 0.42, -1.55), Vector3(0.30, 0.42, -1.55), Vector3(-0.30, 0.42, -1.15), Vector3(0.30, 0.42, -1.95)]
 const SEATS := {driver = Vector3(0.42, 0.75, 0.25), passenger = Vector3(-0.42, 0.75, 0.25), bed_l = Vector3(-0.5, 0.9, -1.6), bed_r = Vector3(0.5, 0.9, -1.6)}
 
 var owner_name := ""
@@ -29,6 +29,8 @@ var _dist_acc := 0.0
 var _last_pos := Vector3.ZERO
 var _smoke: GPUParticles3D
 var _glb_wheels: Array[Node3D] = []
+var _glb_front_wheels: Array[Node3D] = []
+var _body_colliders: Array[CollisionShape3D] = []
 
 
 func _ready() -> void:
@@ -36,15 +38,13 @@ func _ready() -> void:
 		_build_editor_preview()
 		return
 	super._ready()
-	mass = 1900.0
-	center_of_mass = Vector3(0, -0.35, 0.2)
+	mass = 1950.0
+	center_of_mass = Vector3(0, -0.42, 0.22)
 	max_engine_force = 7500.0
 	top_speed_kmh = 135.0
 	_body = Node3D.new()
 	_body.name = "Karosserie"
 	add_child(_body)
-	_shape(Vector3(1.9, 0.7, 5.0), Vector3(0, 0.15, -0.3))
-	_shape(Vector3(1.75, 0.75, 1.9), Vector3(0, 0.85, 0.35))
 	_horn = AudioStreamPlayer3D.new()
 	_horn.stream = Sfx.horn()
 	_horn.unit_size = 14.0
@@ -78,11 +78,17 @@ func rebuild() -> void:
 		l.queue_free()
 	_headlights.clear()
 	_glb_wheels.clear()
+	_glb_front_wheels.clear()
+	for cs in _body_colliders:
+		if is_instance_valid(cs):
+			cs.queue_free()
+	_body_colliders.clear()
 
 	var paint: Color = Items.PAINTS[int(GameState.truck.paint) % Items.PAINTS.size()][1]
 	var lift := 0.22 if up.has("lift") else 0.0
 	var mud := up.has("mud_tires")
 	_body.position.y = lift
+	_rebuild_bed_colliders(lift)
 	var dark := Color(0.14, 0.14, 0.15)
 	var glass := Color(0.45, 0.6, 0.7)
 	var glb_path := "res://assets/models/vehicles/pickup_truck.glb" if ResourceLoader.exists("res://assets/models/vehicles/pickup_truck.glb") else "res://assets/models/vehicles/pickup_4x4.glb"
@@ -156,9 +162,9 @@ func rebuild() -> void:
 	var tire_c := Color(0.1, 0.1, 0.11) if mud else Color(0.14, 0.14, 0.16)
 	for p in [Vector3(0.9, -0.05, 1.55), Vector3(-0.9, -0.05, 1.55), Vector3(0.9, -0.05, -1.75), Vector3(-0.9, -0.05, -1.75)]:
 		var w := _add_wheel(p + Vector3(0, lift * 0.3, 0), r, p.z > 0, tire_c, Color(0.75, 0.75, 0.78), 0.36 if mud else 0.28)
-		w.wheel_rest_length = 0.3 + lift * 0.6
-		w.suspension_travel = 0.28 + lift * 0.6
-		w.suspension_stiffness = 36.0 if up.has("lift") else 42.0
+		w.wheel_rest_length = 0.28 + lift * 0.5
+		w.suspension_travel = 0.26 + lift * 0.5
+		w.suspension_stiffness = 40.0 if up.has("lift") else 48.0
 		if _glb_wheels.size() == 4:
 			for ch in w.get_children():
 				if ch is Node3D:
@@ -223,21 +229,28 @@ func _load_pickup_glb(glb_path: String) -> Node3D:
 			var mi: MeshInstance3D = wn as MeshInstance3D if wn is MeshInstance3D else wn.find_child("*", true, false) as MeshInstance3D
 			if mi:
 				var center: Vector3 = mi.get_aabb().get_center()
-				var pivot := Node3D.new()
-				pivot.name = wname + "_Pivot"
+				var steer_pivot := Node3D.new()
+				steer_pivot.name = wname + "_SteerPivot"
 				var parent := wn.get_parent()
 				var idx := wn.get_index()
-				pivot.transform = (wn as Node3D).transform
-				pivot.translate_object_local(center)
-				parent.add_child(pivot)
-				parent.move_child(pivot, idx)
+				steer_pivot.transform = (wn as Node3D).transform
+				steer_pivot.translate_object_local(center)
+				parent.add_child(steer_pivot)
+				parent.move_child(steer_pivot, idx)
 				parent.remove_child(wn)
 				(wn as Node).owner = null
-				pivot.add_child(wn)
+				var spin_pivot := Node3D.new()
+				spin_pivot.name = wname + "_SpinPivot"
+				steer_pivot.add_child(spin_pivot)
+				spin_pivot.add_child(wn)
 				(wn as Node3D).transform = Transform3D(Basis.IDENTITY, -center)
-				_glb_wheels.append(pivot)
+				_glb_wheels.append(spin_pivot)
+				if wname in ["Mesh3 Model", "Mesh6 Model"]:
+					_glb_front_wheels.append(steer_pivot)
 			else:
 				_glb_wheels.append(wn as Node3D)
+				if wname in ["Mesh3 Model", "Mesh6 Model"]:
+					_glb_front_wheels.append(wn as Node3D)
 	return wrapper
 
 
@@ -259,9 +272,13 @@ func is_mine() -> bool:
 
 
 func _on_drive(delta: float, throttle: float, v: float) -> void:
+	var wr := 0.48 if GameState.truck.upgrades.has("mud_tires") else 0.42
 	for gw in _glb_wheels:
 		if is_instance_valid(gw):
-			gw.rotate_x((v / 3.6) * delta / 0.42)
+			gw.rotate_x((v / 3.6) * delta / wr)
+	for fw in _glb_front_wheels:
+		if is_instance_valid(fw):
+			fw.rotation.y = _steer
 	if not is_mine():
 		return
 	# Sprit: ca. 2,5 l pro km plus Leerlauf (verkürzt, damit Tanken eine Rolle spielt)
@@ -285,9 +302,26 @@ func _on_bump(speed: float) -> void:
 	# nur wer im Gelände richtig rast, ruiniert das Auto
 	if speed > 75.0:
 		GameState.truck.damage = minf(100.0, GameState.truck.damage + (speed - 75.0) * 0.0007 * protect)
-	# Ladung kann herunterfallen
-	if speed > 35.0 and not strapped and not cargo.is_empty() and randf() < (speed - 35.0) * 0.006:
-		_drop_cargo(cargo.back(), true)
+
+
+func _rebuild_bed_colliders(lift: float) -> void:
+	var specs := [
+		[Vector3(1.66, 0.65, 2.75), Vector3(0, 0.15 + lift * 0.4, 0.825)],   # Motorhaube & Vorderbau
+		[Vector3(1.66, 0.72, 1.80), Vector3(0, 0.85 + lift, 0.35)],          # Kabine
+		[Vector3(1.66, 0.14, 2.25), Vector3(0, 0.22 + lift, -1.675)],        # Ladeboden
+		[Vector3(0.10, 0.45, 2.25), Vector3(-0.78, 0.50 + lift, -1.675)],    # Linke Bordwand
+		[Vector3(0.10, 0.45, 2.25), Vector3(0.78, 0.50 + lift, -1.675)],     # Rechte Bordwand
+		[Vector3(1.66, 0.48, 0.10), Vector3(0, 0.52 + lift, -0.58)],         # Stirnwand zur Kabine
+		[Vector3(1.66, 0.28, 0.08), Vector3(0, 0.40 + lift, -2.76)],         # Heckklappe (0.28m Lippe)
+	]
+	for sp in specs:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = sp[0]
+		cs.shape = bs
+		cs.position = sp[1]
+		add_child(cs)
+		_body_colliders.append(cs)
 
 
 func _on_crash(dv: float) -> void:
@@ -338,58 +372,117 @@ func set_strapped(on: bool) -> void:
 		_strap_node = Node3D.new()
 		add_child(_strap_node)
 		for z in [-1.25, -2.0]:
-			_box(_strap_node, Vector3(1.84, 0.03, 0.08), Vector3(0, 1.05, z), Color(0.98, 0.78, 0.1), false)
+			_box(_strap_node, Vector3(1.60, 0.03, 0.08), Vector3(0, 0.84, z), Color(0.98, 0.78, 0.1), false)
 	_strap_node.position.y = _body.position.y
 	_strap_node.visible = on
+	for i in cargo.size():
+		var n := cargo[i]
+		if not is_instance_valid(n):
+			continue
+		if on:
+			_lock_cargo_strapped(n, i)
+		else:
+			_release_cargo_free(n)
+
+
+func _cargo_slot_transform(n: Node3D, slot_idx: int) -> Transform3D:
+	var lift := _body.position.y if _body else 0.0
+	var base: Vector3 = BED_SLOTS[mini(slot_idx, BED_SLOTS.size() - 1)]
+	var pos := Vector3(base.x, 0.48 + lift, base.z)
+	var rot := Vector3.ZERO if n.is_in_group("carryable_keg") else Vector3(0.0, PI * 0.45, PI * 0.5)
+	return Transform3D(Basis.from_euler(rot), pos)
+
+
+func _lock_cargo_strapped(n: Node3D, slot_idx: int) -> void:
+	if n is Carcass:
+		(n as Carcass).set_carried(true)
+	elif n is RigidBody3D:
+		var rb := n as RigidBody3D
+		rb.freeze = true
+		rb.collision_layer = 0
+		rb.collision_mask = 0
+		rb.linear_velocity = Vector3.ZERO
+		rb.angular_velocity = Vector3.ZERO
+	if n.get_parent() != self:
+		if n.get_parent():
+			n.get_parent().remove_child(n)
+		add_child(n)
+	n.transform = _cargo_slot_transform(n, slot_idx)
+
+
+func _release_cargo_free(n: Node3D) -> void:
+	var host := get_parent() if get_parent() != null else self
+	var xf := n.global_transform
+	if n.get_parent() != host:
+		if n.get_parent():
+			n.get_parent().remove_child(n)
+		host.add_child(n)
+		n.global_transform = xf
+	if n is Carcass:
+		(n as Carcass).set_carried(false)
+	elif n is RigidBody3D:
+		var rb := n as RigidBody3D
+		rb.freeze = false
+		rb.collision_layer = 16
+		rb.collision_mask = 1 | 4 | 16
+	if n is RigidBody3D:
+		var rb2 := n as RigidBody3D
+		rb2.sleeping = false
+		rb2.linear_velocity = linear_velocity
+		rb2.angular_velocity = Vector3.ZERO
 
 
 func load_cargo(n: Node3D) -> bool:
 	if not has_space():
 		return false
 	if n is Carcass:
-		(n as Carcass).set_carried(true)
-	if n.get_parent():
-		n.get_parent().remove_child(n)
-	add_child(n)
-	n.position = BED_SLOTS[cargo.size()] + Vector3(0, _body.position.y, 0)
-	n.rotation = Vector3(0, PI / 2, 0)
-	if n is Carcass:
 		n.scale = Vector3.ONE * clampf(1.0 / Animal.SPECIES[n.species].size, 0.5, 1.0)
 	elif n.is_in_group("carryable_keg"):
-		n.rotation = Vector3.ZERO
 		n.scale = Vector3.ONE
+	var idx := cargo.size()
 	cargo.append(n)
+	if strapped:
+		_lock_cargo_strapped(n, idx)
+	else:
+		var host := get_parent() if get_parent() != null else self
+		if n.get_parent() != host:
+			if n.get_parent():
+				n.get_parent().remove_child(n)
+			host.add_child(n)
+		var local_xf := _cargo_slot_transform(n, idx)
+		if is_inside_tree():
+			n.global_transform = global_transform * local_xf
+		else:
+			n.transform = local_xf
+		_release_cargo_free(n)
 	return true
 
 
 func unload_last() -> Node3D:
 	if cargo.is_empty():
 		return null
-	var n: Node3D = cargo.pop_back()
-	return n
+	return cargo.pop_back()
 
 
 func _drop_cargo(n: Node3D, thrown: bool) -> void:
 	cargo.erase(n)
-	var xf := n.global_transform
-	var root := get_parent()
-	remove_child(n)
-	root.add_child(n)
-	n.global_transform = xf
-	n.scale = Vector3.ONE
-	if n is Carcass:
-		(n as Carcass).set_carried(false)
-		if thrown:
-			(n as RigidBody3D).linear_velocity = linear_velocity * 0.7 + Vector3.UP * 3.0
+	_release_cargo_free(n)
+	if thrown and n is RigidBody3D:
+		(n as RigidBody3D).linear_velocity = linear_velocity * 0.7 + Vector3.UP * 2.0
 	cargo_lost.emit(n)
 
 
 func _check_cargo() -> void:
-	# Ungesicherte Ladung fällt nur bei starkem Kippen/Überschlag oder heftiger G-Kraft herunter
-	if not cargo.is_empty() and not strapped:
-		var spd := linear_velocity.length() * 3.6
-		if global_basis.y.y < 0.45 or (spd > 70.0 and angular_velocity.length() > 3.4):
-			_drop_cargo(cargo.back(), true)
+	for n in cargo.duplicate():
+		if not is_instance_valid(n) or n.is_queued_for_deletion():
+			cargo.erase(n)
+			continue
+		if strapped:
+			continue
+		var lp := to_local(n.global_position)
+		if absf(lp.x) > 1.25 or lp.z < -3.25 or lp.z > -0.15 or lp.y < -0.5 or lp.y > 2.5:
+			cargo.erase(n)
+			cargo_lost.emit(n)
 
 
 func cargo_has(kind: String) -> bool:
