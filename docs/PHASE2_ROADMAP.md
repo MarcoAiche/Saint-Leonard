@@ -35,10 +35,10 @@ Seit dem letzten Rebase (`d325310`) gab es **keine** neuen Commits, PRs oder neu
 | 3 | **Besitz- & Zugriffs-System (Häuser & Fahrzeuge, `owner_id`)** | Baut direkt auf Account-ID & DB-Persistenz aus Schritt 2 auf | `scripts/core/game_state.gd`, `scripts/net/net.gd`, `scripts/build/house_builder.gd`, `scripts/vehicles/vehicle.gd` | NEIN |
 | 4 | **Fahrzeug-Parkbremse im Stand** | Baut auf stabilem Straßen-Terrain auf; schnell & isoliert in Fahrzeugphysik | `scripts/vehicles/vehicle.gd`, `scripts/vehicles/truck.gd`, `scripts/vehicles/atv.gd` | NEIN |
 | 5 | **Roadkill-System + Aus Autositz schießen (#7) + Freunde verladen (#13)** | Fahrzeug-/Co-op-Interaktionen bauen auf Fahrzeug-Sync auf | `scripts/vehicles/vehicle.gd`, `scripts/animals/animal.gd`, `scripts/player/player.gd`, `scripts/net/net.gd` | NEIN |
-| 6 | **Polizei-Überarbeitung (#23) & serverseitige Polizei-KI (#6)** | Erfordert sauberen Server-Sync und Straßennetz | `scripts/police/police_manager.gd`, `scripts/police/police_car.gd`, `scripts/net/net.gd` | NEIN |
-| 7 | **Wichtige NPCs (#25), Moonshine-Pack (#24), Waffen-Progression (#20), Fern-Sounds (#26)** | Inhaltliche Gameplay-Tiefe ohne Abhängigkeit zu Welt-Bake | `scripts/npc/*`, `scripts/build/placeables.gd`, `scripts/core/items.gd`, `scripts/audio/sfx.gd` | NEIN |
-| 8 | **Drop-in 3D-Assets (#10, `caravan_big.glb`) + Ragdoll-Physik** | Ragdoll benötigt finale Skelette/Modelle | `assets/models/*`, `scripts/animals/animal.gd`, `scripts/player/character_model.gd` | NEIN |
-| 9 | **UI/UX-Overhaul (#16), Bug-Report (#19), Playtest (#11), itch.io/Pi (#12)** | Abschluss-Polish & Release-Auslieferung | `scripts/ui/*`, `tools/build_release.ps1`, `docs/RELEASE.md` | NEIN |
+| 6 | **Wichtige NPCs (#25), Moonshine-Pack (#24), Waffen-Progression (#20), Fern-Sounds (#26)** | Inhaltliche Gameplay-Tiefe ohne Abhängigkeit zu Welt-Bake | `scripts/npc/*`, `scripts/build/placeables.gd`, `scripts/core/items.gd`, `scripts/audio/sfx.gd` | NEIN |
+| 7 | **Drop-in 3D-Assets (#10, `caravan_big.glb`) + Ragdoll-Physik** | Ragdoll benötigt finale Skelette/Modelle | `assets/models/*`, `scripts/animals/animal.gd`, `scripts/player/character_model.gd` | NEIN |
+| 8 | **UI/UX-Overhaul (#16), Bug-Report (#19), Playtest (#11), itch.io/Pi (#12)** | Abschluss-Polish & Release-Auslieferung | `scripts/ui/*`, `tools/build_release.ps1`, `docs/RELEASE.md` | NEIN |
+| 9 | **Polizei-Überarbeitung (#23) & serverseitige Polizei-KI (#6)** *(zurückgestellt — ganz am Schluss)* | Bewusst ans Ende verschoben; Polizei bleibt auf `main` vorerst pausiert (`feature/police-overhaul`) | `scripts/police/police_manager.gd`, `scripts/police/police_car.gd`, `scripts/net/net.gd` | NEIN |
 
 ---
 
@@ -61,10 +61,10 @@ Seit dem letzten Rebase (`d325310`) gab es **keine** neuen Commits, PRs oder neu
 - **Spur B (Marco):** Aus jedem Autositz in die Luft schießen (#7) + bewusstlose Freunde tragen & in den Pickup laden (#13) in `scripts/player/player.gd` & `scripts/vehicles/truck.gd`.
 - **Akzeptanz (F5):** Geparkter Pickup/ATV rollt am Hang nicht weg; Tiere sterben bei hartem Aufprall sauber synchron; Beifahrer können schießen und K.o.-Freunde verladen.
 
-### **P2-M4: KI, Polizei, Gameplay-Tiefe & Fern-Audio** — *World-Bake: **NEIN***
+### **P2-M4: NPCs, Gameplay-Tiefe & Fern-Audio** — *World-Bake: **NEIN***
 - **Spur A (Simon):** Realistische Fern-Sounds auf Distanz (#26) in `scripts/audio/sfx.gd` + Moonshine-Pack (10-l-Bottich, Pickup-Plane, Schmuggel, #24) in `scripts/build/placeables.gd` & `scripts/core/items.gd`.
-- **Spur B (Marco):** Polizei-Überarbeitung (#23, serverseitige Polizei-KI #6) in `scripts/police/*` + wichtige NPCs Hubert & Bibi (#25) in `scripts/npc/*` + Waffen-/Ladenfortschritt (#20).
-- **Akzeptanz (F5):** Fairere, server-synchronisierte Polizei; Schüsse/Explosionen klingen über Distanz realistisch; 10-l-Bottich & neue NPC-Quests spielbar.
+- **Spur B (Marco):** Wichtige NPCs Hubert & Bibi (#25) in `scripts/npc/*` + Waffen-/Ladenfortschritt (#20). *(Hinweis: Polizei-Überarbeitung #23/#6 wurde bewusst ganz ans Ende in **P2-M7** verschoben — bitte aktuell überspringen!)*
+- **Akzeptanz (F5):** Schüsse/Explosionen klingen über Distanz realistisch; 10-l-Bottich & neue NPC-Quests spielbar; Waffen-/Ladenfortschritt greift.
 
 ### **P2-M5: 3D-Assets, Ragdoll & UI/UX-Overhaul** — *World-Bake: **NEIN***
 - **Spur A (Simon):**
@@ -85,3 +85,10 @@ Seit dem letzten Rebase (`d325310`) gab es **keine** neuen Commits, PRs oder neu
   - Save/Load-Check (aufgestellte Brennanlagen, Bottiche auf dem Pickup, Spanngurte, Geld).
 - **Spur B (Marco):** Export-Templates, itch.io-Upload (`tools/build_release.ps1`) & Raspberry-Pi-24/7-Server (#12).
 - **Akzeptanz (F5):** Stabiler Co-op-Playtest ohne Desync/Leaks; spielbare Windows-/macOS-/Linux-Builds & laufender Pi-Server.
+
+---
+
+### **P2-M7: Polizei-Überarbeitung (zurückgestellt / ganz am Schluss)** — *World-Bake: **NEIN***
+> **Hinweis für Marco:** Polizei bleibt auf `main` vorerst pausiert und wird erst **nach allen anderen Milestones** wieder angefasst (bestehender Zwischenstand liegt auf `feature/police-overhaul`).
+- **Spur B (Marco):** Polizei-Überarbeitung (#23, serverseitige Polizei-KI #6) in `scripts/police/*` & `scripts/net/net.gd`.
+- **Akzeptanz (F5):** Fairere, server-synchronisierte Polizei ohne störende Fehlauslöser.
