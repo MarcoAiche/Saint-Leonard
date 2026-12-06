@@ -180,6 +180,10 @@ func rebuild() -> void:
 	_box(_body, Vector3(0.08, 0.07, 0.24), Vector3(0, -0.04, -2.72), Color(0.15, 0.15, 0.16))
 	var ball := _box(_body, Vector3(0.08, 0.08, 0.08), HITCH, Color(0.6, 0.6, 0.62))
 	ball.name = "Kupplungskugel"
+	if _tarp_node != null:
+		_tarp_node.position.y = _body.position.y
+	if _strap_node != null:
+		_strap_node.position.y = _body.position.y
 	set_lights(lights_on)
 	grip_mult = 1.0
 	offroad_mult = 1.45 if mud else 1.0
@@ -359,9 +363,10 @@ func set_tarp(on: bool) -> void:
 	if _tarp_node == null:
 		_tarp_node = Node3D.new()
 		add_child(_tarp_node)
-		_box(_tarp_node, Vector3(1.86, 0.06, 2.26), Vector3(0, 0.94, -1.65), Color(0.22, 0.28, 0.19), true)
-		_box(_tarp_node, Vector3(1.88, 0.14, 0.06), Vector3(0, 0.88, -0.53), Color(0.18, 0.23, 0.16), false)
-		_box(_tarp_node, Vector3(1.88, 0.14, 0.06), Vector3(0, 0.88, -2.77), Color(0.18, 0.23, 0.16), false)
+		# Bündig auf Bordwänden (x ±0.83, y 0.725) und Heckklappe (z -2.76, y 0.54)
+		_box(_tarp_node, Vector3(1.68, 0.05, 2.22), Vector3(0, 0.75, -1.67), Color(0.22, 0.28, 0.19), true)
+		_box(_tarp_node, Vector3(1.70, 0.12, 0.06), Vector3(0, 0.70, -0.57), Color(0.18, 0.23, 0.16), false)
+		_box(_tarp_node, Vector3(1.70, 0.22, 0.06), Vector3(0, 0.65, -2.77), Color(0.18, 0.23, 0.16), false)
 	_tarp_node.position.y = _body.position.y
 	_tarp_node.visible = on
 

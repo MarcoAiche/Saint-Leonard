@@ -618,14 +618,7 @@ Dein Fortschritt ist bis zur letzten Sicherung auf dem Server gespeichert." % re
 		if typeof(d) == TYPE_DICTIONARY:
 			Animal.spawn_saved_carcass(spawner, world, d)
 
-	if get_node_or_null("AmbienceAudio") == null:
-		var amb := AudioStreamPlayer.new()
-		amb.name = "AmbienceAudio"
-		amb.stream = Sfx.ambience()
-		amb.bus = &"Ambience" if AudioServer.get_bus_index(&"Ambience") >= 0 else &"Master"
-		amb.volume_db = -14.0
-		amb.autoplay = true
-		add_child(amb)
+	_setup_ambience()
 
 	if not GameState.story.get("talked", false) and int(GameState.story.chapter) == 1:
 		hud.toast("Willkommen in Saint Leonard! Sprich mit Wirt Sepp (F).", 6.0)
@@ -911,9 +904,13 @@ func _car_door_dist() -> float:
 func _near_car_bed() -> bool:
 	if not is_instance_valid(car):
 		return false
-	var bed_pos := car.to_global(Vector3(0.0, 0.0, -1.9))
-	var d_bed := Vector2(bed_pos.x - player.global_position.x, bed_pos.z - player.global_position.z).length()
-	if d_bed > 3.2:
+	var p := player.global_position
+	var bed_center := car.to_global(Vector3(0.0, 0.0, -1.65))
+	var tailgate := car.to_global(Vector3(0.0, 0.0, -2.85))
+	var d_center := Vector2(bed_center.x - p.x, bed_center.z - p.z).length()
+	var d_tail := Vector2(tailgate.x - p.x, tailgate.z - p.z).length()
+	var d_bed := minf(d_center, d_tail)
+	if d_bed > 2.8:
 		return false
 	return _car_door_dist() >= d_bed
 
@@ -2219,6 +2216,46 @@ func take_photo() -> void:
 # ------------------------------------------------------------------ Ablauf
 
 var _safety_t := 0.0
+var _amb_forest: AudioStreamPlayer
+var _amb_swamp: AudioStreamPlayer
+var _amb_village: AudioStreamPlayer
+var _amb_weights := Vector3(1.0, 0.0, 0.0)
+
+
+func _setup_ambience() -> void:
+	if _amb_forest != null:
+		return
+	var bus := &"Ambience" if AudioServer.get_bus_index(&"Ambience") >= 0 else &"Master"
+	for pair in [["AmbienceForest", Sfx.ambience()], ["AmbienceSwamp", Sfx.ambience_swamp()], ["AmbienceVillage", Sfx.ambience_village()]]:
+		var p := AudioStreamPlayer.new()
+		p.name = pair[0]
+		p.stream = pair[1]
+		p.bus = bus
+		p.volume_db = -14.0 if pair[0] == "AmbienceForest" else -60.0
+		p.autoplay = true
+		add_child(p)
+		if pair[0] == "AmbienceForest":
+			_amb_forest = p
+		elif pair[0] == "AmbienceSwamp":
+			_amb_swamp = p
+		else:
+			_amb_village = p
+
+
+func _update_ambience(pos2: Vector2, dt: float) -> void:
+	if _amb_forest == null or world == null:
+		return
+	var in_swamp: bool = world.is_swamp(pos2)
+	var v_info: Dictionary = world.nearest_place(pos2)
+	var in_village := not in_swamp and (world.kind_at(pos2.x, pos2.y) == "residential" or float(v_info.get("dist", 9999.0)) < 160.0)
+	var target := Vector3(0.0, 1.0, 0.0) if in_swamp else (Vector3(0.0, 0.0, 1.0) if in_village else Vector3(1.0, 0.0, 0.0))
+	_amb_weights = _amb_weights.lerp(target, clampf(dt * 1.5, 0.0, 1.0))
+	var base_gain := db_to_linear(-20.0 if seat != "" else -14.0)
+	var players := [_amb_forest, _amb_swamp, _amb_village]
+	var w := [_amb_weights.x, _amb_weights.y, _amb_weights.z]
+	for i in 3:
+		var g: float = base_gain * float(w[i])
+		players[i].volume_db = -60.0 if g < 0.001 else linear_to_db(g)
 
 
 func _process(delta: float) -> void:
@@ -2256,6 +2293,7 @@ func _process(delta: float) -> void:
 
 	var focus: Node3D = seat_truck if seat != "" else player
 	var pos2 := Vector2(focus.global_position.x, focus.global_position.z)
+	_update_ambience(pos2, delta)
 	var head: Vector3 = seat_truck.global_basis.z if seat != "" else player.facing
 	for m in [hud.minimap, hud.big_map]:
 		m.player_pos = pos2

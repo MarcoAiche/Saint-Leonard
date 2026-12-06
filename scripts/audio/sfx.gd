@@ -128,6 +128,73 @@ static func ambience() -> AudioStreamWAV:
 	return _cache["amb"]
 
 
+## Sumpf-Umgebung: tiefes Grillenzirpen, Frösche und leichtes Schilfraschel-Rauschen
+static func ambience_swamp() -> AudioStreamWAV:
+	if _cache.has("amb_swamp"):
+		return _cache["amb_swamp"]
+	var dur := 12.0
+	var n := int(RATE * dur)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 108
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		lp += (rng.randf_range(-1, 1) - lp) * 0.03
+		# Sanfte Grillen-Impulse (~4.2 kHz)
+		var pulse := maxf(0.0, sin(TAU * t * 6.0)) * (0.5 + 0.5 * sin(TAU * t / dur * 4.0))
+		var cricket := sin(TAU * 4200.0 * t) * 0.035 * pulse
+		s[i] = lp * 1.1 + cricket
+	# Frösche: tiefe kurze Quak-Impulse (140–220 Hz)
+	for k in 14:
+		var start := rng.randf_range(0.2, dur - 0.5)
+		var f0 := rng.randf_range(130.0, 210.0)
+		var len := int(0.18 * RATE)
+		var i0 := int(start * RATE)
+		for j in len:
+			if i0 + j >= n:
+				break
+			var u := float(j) / len
+			var env := sin(PI * u) * (0.6 + 0.4 * sin(TAU * u * 5.0))
+			s[i0 + j] += sin(TAU * lerpf(f0, f0 * 0.72, u) * (float(j) / RATE)) * 0.14 * env
+	_cache["amb_swamp"] = _wav(s, true)
+	return _cache["amb_swamp"]
+
+
+## Dorf-Umgebung: sanfter Luftzug ohne dichten Waldgesang + ferner Dorfklang
+static func ambience_village() -> AudioStreamWAV:
+	if _cache.has("amb_village"):
+		return _cache["amb_village"]
+	var dur := 12.0
+	var n := int(RATE * dur)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 217
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		lp += (rng.randf_range(-1, 1) - lp) * 0.015
+		lp2 += (lp - lp2) * 0.04
+		var breeze := 0.6 + 0.4 * sin(TAU * t / dur * 2.0)
+		s[i] = lp2 * 1.3 * breeze
+	# Wenige dezente Spatzen/Dorflaute
+	for k in 8:
+		var start := rng.randf_range(0.3, dur - 0.4)
+		var base := rng.randf_range(2200.0, 3200.0)
+		var len := int(0.08 * RATE)
+		var i0 := int(start * RATE)
+		for j in len:
+			if i0 + j >= n:
+				break
+			var u := float(j) / len
+			s[i0 + j] += sin(TAU * base * (float(j) / RATE)) * 0.06 * sin(PI * u)
+	_cache["amb_village"] = _wav(s, true)
+	return _cache["amb_village"]
+
+
 static func play_2d(parent: Node, stream: AudioStream, volume_db := 0.0, pitch := 1.0, bus_name := &"SFX") -> void:
 	var p := AudioStreamPlayer.new()
 	p.stream = stream
