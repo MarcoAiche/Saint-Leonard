@@ -748,28 +748,6 @@ func _build_hub_landmarks(I: Interactions) -> void:
 	var pub_2d := Vector2(pub.pos.x, pub.pos.z)
 	var avoid: Array = [Vector2(pub.door.x, pub.door.z), Vector2(spawn.pos.x, spawn.pos.z)]
 
-	# 1. Hunting Lodge Akzente direkt am Gasthaus Pirtscher
-	var lodge := Node3D.new()
-	lodge.name = "HuntingLodgeProps"
-	add_child(lodge)
-	var ld: Vector3 = pub.door
-	var lyaw := atan2(spawn.pos.x - ld.x, spawn.pos.z - ld.z)
-	var lpos := Vector3(ld.x, world.height_at(ld.x, ld.z), ld.z)
-	var lfwd := Vector3(sin(lyaw), 0, cos(lyaw))
-	var lrgt := Vector3(lfwd.z, 0, -lfwd.x)
-	_sign(lodge, "HUNTING LODGE", Color(0.290, 0.188, 0.102), lpos + Vector3(0, 4.4, 0) + lfwd * 0.4, lyaw, 5.2)
-	for s: float in [-3.4, 3.4]:
-		var pbase: Vector3 = lpos + lrgt * s + lfwd * 0.8
-		pbase.y = world.height_at(pbase.x, pbase.z)
-		_box(lodge, Vector3(0.42, 0.9, 0.42), pbase + Vector3(0, 0.45, 0), Color(0.478, 0.510, 0.549), false)
-		_box(lodge, Vector3(0.22, 2.3, 0.22), pbase + Vector3(0, 2.0, 0), Color(0.549, 0.369, 0.204), false)
-		var lant := _box(lodge, Vector3(0.26, 0.34, 0.26), pbase + Vector3(0, 2.9, 0) + lfwd * 0.25, Color(1.0, 0.80, 0.333))
-		var light := OmniLight3D.new()
-		light.light_color = Color(1.0, 0.667, 0.267)  # #FFAA44
-		light.light_energy = 1.6
-		light.omni_range = 9.0
-		lant.add_child(light)
-
 	# 2. Butcher "GASTON" Food Truck
 	var gaston_sn := _get_shop_node("ButcherFoodTruck")
 	if gaston_sn != null:
