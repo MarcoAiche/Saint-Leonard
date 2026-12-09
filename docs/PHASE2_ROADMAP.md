@@ -91,5 +91,6 @@ Seit dem letzten Rebase (`d325310`) gab es **keine** neuen Commits, PRs oder neu
 
 ### **P2-M7: Polizei-Überarbeitung (zurückgestellt / ganz am Schluss)** — *World-Bake: **NEIN***
 > **Hinweis für Marco:** Polizei bleibt auf `main` vorerst pausiert und wird erst **nach allen anderen Milestones** wieder angefasst (bestehender Zwischenstand liegt auf `feature/police-overhaul`).
+- **Architektur-Blueprint:** Neuaufbau nach dem GTA-III-Konzept (Chaos/Wanted-Tabelle, Crime-Queue, Ring-Dispatcher, `FARAWAY`/`CLOSE`-Autopilot, `CopPed`-State-Machine) — dokumentiert in [POLIZEI_ARCHITECTURE_CONCEPT.md](POLIZEI_ARCHITECTURE_CONCEPT.md) + Spielregeln in [POLIZEI_SUMMARY.md](POLIZEI_SUMMARY.md).
 - **Spur B (Marco):** Polizei-Überarbeitung (#23, serverseitige Polizei-KI #6) in `scripts/police/*` & `scripts/net/net.gd`.
 - **Akzeptanz (F5):** Fairere, server-synchronisierte Polizei ohne störende Fehlauslöser.

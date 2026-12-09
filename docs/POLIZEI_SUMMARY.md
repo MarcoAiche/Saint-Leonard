@@ -1,6 +1,7 @@
 # Polizei-Overhaul – Zusammenfassung für den späteren Wiedereinbau
 
 **Status:** Pausiert auf `main` (`PoliceManager.ENABLED = false`), vollständiger Zwischenstand gesichert auf Branch `feature/police-overhaul` (Commit `73154d4`), GitHub Issue `#23`.
+**Ziel-Architektur (P2-M7):** Neuaufbau auf Basis des GTA-III-Polizei-Konzepts (Wanted/Chaos-Tabelle, Crime-Queue mit Deduplizierung, Ring-Dispatcher, `FARAWAY`/`CLOSE`-Autopilot, `CopPed`-State-Machine) — siehe [POLIZEI_ARCHITECTURE_CONCEPT.md](POLIZEI_ARCHITECTURE_CONCEPT.md).
 
 ---
 
