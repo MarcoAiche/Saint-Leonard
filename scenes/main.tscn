@@ -18,6 +18,7 @@
 [ext_resource type="PackedScene" uid="uid://676sla33b5q4" path="res://assets/models/props/Camp fire by Poly by Google - ceW6BDy5SAu.glb" id="16_gqmmt"]
 [ext_resource type="PackedScene" uid="uid://coq6hpd3ia2cg" path="res://assets/models/props/Camping Stuff by Don Carson - 3GSiSGRuyfT.glb" id="17_yc10j"]
 [ext_resource type="PackedScene" uid="uid://b6tewcd1pkaah" path="res://assets/models/props/Bar Table by Nick Slough - 5sbtN1v3sac.glb" id="18_jscy8"]
+[ext_resource type="PackedScene" uid="uid://dhir6qw4xndvp" path="res://assets/models/characters/friend_stone_island.glb" id="19_0ld40"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.231373, 0.556863, 0.952941, 1)
@@ -205,6 +206,9 @@ transform = Transform3D(1.4169006, 0, 1.0854992, 0, 1.7849137, 0, -1.0854992, 0,
 
 [node name="Bar Table by Nick Slough - 5sbtN1v3sac" parent="." unique_id=174185475 instance=ExtResource("18_jscy8")]
 transform = Transform3D(2.56309, 0, 0, 0, 2.547313, 0.2839494, 0, -0.2839494, 2.547313, 306.2235, 104.10635, 1545.7719)
+
+[node name="friend_stone_island" parent="." unique_id=214969598 instance=ExtResource("19_0ld40")]
+transform = Transform3D(-1.0886195, 0, 1.038834, 0, 1.5047487, 0, -1.038834, 0, -1.0886195, -285.52737, 910.51447, 4405.172)
 
 [editable path="WorldOverlays/MapMarkers"]
 [editable path="WorldOverlays/StLeonhardProps"]
