@@ -644,7 +644,7 @@ func _build_props() -> void:
 		pl.node = pnode
 		game.refresh_plot(pl)
 
-	# Polizeikontrolle
+	# Polizeikontrolle (echte umfahrbare Leitkegel, schlafen bis Aufprall)
 	if not checkpoint.is_empty():
 		var cnode := Node3D.new()
 		cnode.name = "Kontrolle"
@@ -654,9 +654,11 @@ func _build_props() -> void:
 		var cside := Vector2(-cd.y, cd.x)
 		for k in range(-3, 4):
 			var q: Vector2 = Vector2(cp.x, cp.z) + cd * k * 3.0 + cside * 0.0
-			var cone := _box(cnode, Vector3(0.3, 0.6, 0.3), v3(q, 0.3), Color(1.0, 0.45, 0.05))
-			cone.position.y += 0.05
+			cnode.add_child(PhysicsProp.make_cone(world, v3(q, 0.0)))
 		checkpoint.node = cnode
+
+	# Schlafende Physik-Requisiten (Kisten & Fässer) rund um Werkstatt & Hub (0 FPS im Ruhezustand)
+	_build_knockable_village_props()
 
 
 func _setup_gas_station_node(I: Interactions, gas_sn: Node3D, is_primary: bool) -> void:
@@ -1296,3 +1298,30 @@ func _build_dealer_props(I: Interactions) -> void:
 		sb.add_child(cs)
 		dnode.add_child(sb)
 		I.add(sp + Vector3(0, 0.9, 0), 3.2, "Autohaus: %s ansehen" % str(spec.name), func(): game.open_dealer(vid))
+
+
+func _build_knockable_village_props() -> void:
+	var holder := Node3D.new()
+	holder.name = "PhysicsProps"
+	add_child(holder)
+	# Ein paar schlafende Kisten & Fässer an der Werkstatt und beim Hub (0 FPS bis Aufprall)
+	if not garage.is_empty():
+		var gp: Vector3 = garage.pos
+		var gy: float = float(garage.yaw)
+		var fwd := Vector3(sin(gy), 0, cos(gy))
+		var rgt := Vector3(fwd.z, 0, -fwd.x)
+		var g_side := gp + rgt * 7.2 + fwd * 2.5
+		holder.add_child(PhysicsProp.make_barrel(world, v3(Vector2(g_side.x, g_side.z)), Color(0.75, 0.18, 0.14)))
+		var g_side2 := g_side + fwd * 0.9 + rgt * 0.3
+		holder.add_child(PhysicsProp.make_barrel(world, v3(Vector2(g_side2.x, g_side2.z)), Color(0.18, 0.36, 0.56)))
+		var g_cr := g_side - fwd * 1.1
+		holder.add_child(PhysicsProp.make_crate(world, v3(Vector2(g_cr.x, g_cr.z)), gy + 0.2))
+		for k in 2:
+			var cone_p := gp + fwd * 8.2 + rgt * (-4.8 if k == 0 else 4.8)
+			holder.add_child(PhysicsProp.make_cone(world, v3(Vector2(cone_p.x, cone_p.z))))
+	if not pub.is_empty():
+		var pp: Vector3 = pub.door
+		var c1 := Vector2(pp.x + 4.8, pp.z + 2.2)
+		holder.add_child(PhysicsProp.make_crate(world, v3(c1), 0.15))
+		var c2 := Vector2(pp.x + 5.7, pp.z + 2.5)
+		holder.add_child(PhysicsProp.make_barrel(world, v3(c2), Color(0.22, 0.42, 0.24)))

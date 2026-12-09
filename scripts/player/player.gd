@@ -144,6 +144,7 @@ func _physics_process(delta: float) -> void:
 
 	var was_air := not is_on_floor()
 	move_and_slide()
+	_push_rigid_bodies()
 	# Sturz aus der Höhe: Hinfallen und Schaden
 	if was_air:
 		_fall_v = minf(_fall_v, velocity.y)
@@ -249,3 +250,25 @@ func pass_out(seconds: float) -> void:
 	if camera_rig and camera_rig.first_person:
 		camera_rig.toggle_view()
 		_restore_fp = true
+
+
+func _push_rigid_bodies() -> void:
+	var spd := Vector2(velocity.x, velocity.z).length()
+	if spd < 0.2:
+		return
+	for i in get_slide_collision_count():
+		var col := get_slide_collision(i)
+		var body := col.get_collider()
+		if not (body is RigidBody3D):
+			continue
+		var rb := body as RigidBody3D
+		if rb.freeze or rb is Vehicle:
+			continue
+		var push_dir := -col.get_normal()
+		push_dir.y = clampf(push_dir.y, 0.0, 0.25)
+		if push_dir.length_squared() < 0.001:
+			continue
+		push_dir = push_dir.normalized()
+		rb.sleeping = false
+		var impulse_mag := clampf(rb.mass * 0.9 * clampf(spd / 4.5, 0.35, 1.5), 1.8, 26.0)
+		rb.apply_impulse(push_dir * impulse_mag, col.get_position() - rb.global_position)

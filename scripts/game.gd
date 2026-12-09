@@ -2217,6 +2217,7 @@ func still_explode(entry: Dictionary) -> void:
 		rig.shake(2.0)
 		player.model.soot(90.0)
 		player.knockdown(2.5, "Rußgesicht!")
+	_apply_radial_blast(pos, 12.0, 280.0, false)
 	if is_instance_valid(n):
 		interactions.remove_node(n)
 	Net.request_remove(uid)
@@ -2280,8 +2281,13 @@ func _on_shot(from: Vector3, dir: Vector3) -> void:
 	elif col is PoliceCar:
 		GameState.police_heat += 2.0
 		hud.toast("Du hast auf die Polizei geschossen!", 3.0)
-	elif col is Carcass:
-		(col as RigidBody3D).apply_impulse(dir * 40.0, hit.position - (col as Node3D).global_position)
+	elif col is RigidBody3D:
+		var rb := col as RigidBody3D
+		if not rb.freeze:
+			rb.sleeping = false
+			var dmg := player.hand.current_damage()
+			var force := clampf(dmg * 4.0, 120.0, 420.0) if rb is Vehicle else clampf(dmg * 0.85, 22.0, 110.0)
+			rb.apply_impulse(dir * force, hit.position - rb.global_position)
 
 
 func _bazooka_blast(pos: Vector3) -> void:
@@ -2342,10 +2348,41 @@ func _bazooka_blast(pos: Vector3) -> void:
 			var d := (a.global_position - pos).normalized()
 			if not Net.is_client():
 				a.die(d, true)
-	for n in get_tree().get_nodes_in_group("carcass"):
-		if n is RigidBody3D and (n as Node3D).global_position.distance_to(pos) < 8.0:
+	_apply_radial_blast(pos, 10.5, 360.0, true)
+
+
+func _apply_radial_blast(pos: Vector3, radius: float, strength: float, knock_player := true) -> void:
+	var groups := ["carcass", "physics_prop", "carryable_keg", "vehicle"]
+	for grp in groups:
+		for n in get_tree().get_nodes_in_group(grp):
+			if not (n is RigidBody3D):
+				continue
 			var rb := n as RigidBody3D
-			rb.apply_central_impulse((rb.global_position - pos).normalized() * 350.0 + Vector3.UP * 180.0)
+			if rb.freeze or (rb is Vehicle and (rb as Vehicle).puppet):
+				continue
+			var d := rb.global_position.distance_to(pos)
+			if d > radius:
+				continue
+			var falloff := clampf(1.0 - d / radius, 0.15, 1.0)
+			var away := (rb.global_position - pos)
+			away.y = 0.0
+			away = away.normalized() if away.length_squared() > 0.001 else Vector3.FORWARD
+			rb.sleeping = false
+			if rb is Vehicle:
+				(rb as Vehicle).parking_brake = false
+				rb.apply_central_impulse((away + Vector3.UP * 0.35).normalized() * strength * 4.5 * falloff)
+			else:
+				var scaled := strength * clampf(rb.mass / 35.0, 0.25, 1.4) * falloff
+				rb.apply_central_impulse((away + Vector3.UP * 0.65).normalized() * scaled)
+	if knock_player and seat == "" and is_instance_valid(player):
+		var pd := player.global_position.distance_to(pos)
+		if pd < radius * 0.75:
+			var pfall := clampf(1.0 - pd / (radius * 0.75), 0.2, 1.0)
+			var paway := (player.global_position - pos)
+			paway.y = 0.0
+			paway = paway.normalized() if paway.length_squared() > 0.001 else Vector3.BACK
+			player.velocity += (paway * 9.0 + Vector3.UP * 4.5) * pfall
+			player.knockdown(1.8, "Druckwelle!")
 
 
 func _spawn_tracer(from: Vector3, to: Vector3, col: Color) -> void:
