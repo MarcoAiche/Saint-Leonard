@@ -44,6 +44,7 @@ var home_center := Vector2.ZERO
 var pub := {}  # {pos: Vector3, door: Vector3}
 var gas := {}  # {pos: Vector3, pumps: [Vector3], shop: Vector3}
 var garage := {}  # {pos: Vector3, yaw, door: Vector3}
+var dealer := {}  # Autohaus Villach: {pos: Vector3, yaw, door: Vector3, bay: Vector3}
 var shops := {}  # id -> {pos: Vector3, door: Vector3, yaw}
 var plots: Array = []  # [{pos: Vector3, yaw, size: Vector2, idx}]
 var checkpoint := {}  # {pos: Vector3, dir: Vector2}
@@ -65,6 +66,7 @@ func setup(w: WorldBuilder, g: Node) -> void:
 	home_center = _place_pos(HOME_PLACE, Vector2(1170, 10))
 	_find_pub()
 	_find_city_shops()
+	_find_dealer()
 	_find_gas_station()
 	_find_garage()
 	_find_plots()
@@ -268,6 +270,12 @@ func _find_city_shops() -> void:
 				own = true,
 				scene_node = sn,
 			}
+	if not shops.is_empty():
+		var shop_sum := Vector2.ZERO
+		for sid in shops:
+			var sp3: Vector3 = shops[sid].pos
+			shop_sum += Vector2(sp3.x, sp3.z)
+		city_center = shop_sum / float(shops.size())
 
 
 func _find_city_shops_generic(used: Array[Vector2]) -> void:
@@ -308,6 +316,43 @@ func _find_city_shops_generic(used: Array[Vector2]) -> void:
 				used.append(s.pos)
 				var dir := Vector2(sin(s.yaw), cos(s.yaw))
 				shops[id] = {pos = v3(s.pos), door = v3(s.pos + dir * 10.5), yaw = s.yaw, wall = s.pos + dir * 9.0, height = 6.0, own = true}
+
+
+func _find_dealer() -> void:
+	var dealer_sn := _get_shop_node("Autohaus")
+	if dealer_sn != null:
+		dealer = {
+			pos = dealer_sn.global_position,
+			yaw = dealer_sn.global_rotation.y,
+			door = dealer_sn.global_transform * Vector3(0, 0, 9.0),
+			bay = dealer_sn.global_transform * Vector3(0, 0, 14.0),
+			scene_node = dealer_sn,
+		}
+		return
+	var avoid: Array[Vector2] = []
+	var search_center := city_center
+	if not shops.is_empty():
+		var ssum := Vector2.ZERO
+		for id in shops:
+			var sp: Vector3 = shops[id].pos
+			var p2 := Vector2(sp.x, sp.z)
+			avoid.append(p2)
+			ssum += p2
+		search_center = ssum / float(shops.size())
+	var s := find_spot(search_center, 45.0, 340.0, 11.0, 2, 600, avoid)
+	if s.is_empty():
+		s = find_spot(search_center, 45.0, 560.0, 9.0, 2, 600, avoid)
+	if s.is_empty():
+		s = {pos = search_center + Vector2(75.0, -55.0), yaw = 0.0}
+	var dp := v3(s.pos)
+	var dy: float = float(s.yaw)
+	var fwd := Vector3(sin(dy), 0, cos(dy))
+	dealer = {
+		pos = dp,
+		yaw = dy,
+		door = v3(Vector2(dp.x + fwd.x * 8.5, dp.z + fwd.z * 8.5)),
+		bay = v3(Vector2(dp.x + fwd.x * 14.0, dp.z + fwd.z * 14.0)),
+	}
 
 
 func _find_gas_station() -> void:
@@ -527,6 +572,7 @@ func _build_props() -> void:
 				_slot_machine(Vector3(sp_s.x, world.height_at(sp_s.x, sp_s.z), sp_s.z))
 
 	# Tankstelle
+	_build_dealer_props(I)
 	var gas_sn: Node3D = gas.get("scene_node", null)
 	if gas_sn != null:
 		_setup_gas_station_node(I, gas_sn, true)
@@ -1199,3 +1245,54 @@ func _setup_jagdwagen_campfire() -> void:
 	fire_sfx.autoplay = true
 	fx.add_child(fire_sfx)
 	print("  Campfire-FX aktiviert: %s at (%.2f, %.2f, %.2f) (Flame + OmniLight3D + Sparks + AudioStreamPlayer3D)" % [cf_node.name, fx.position.x, fx.position.y, fx.position.z])
+
+
+func _build_dealer_props(I: Interactions) -> void:
+	if dealer.is_empty():
+		return
+	var d_sn: Node3D = dealer.get("scene_node", null)
+	if d_sn != null:
+		_npc_local(d_sn, "Autohändler Rudi", Vector3(0, 0, 9.0), 0.0, {shirt = Color(0.14, 0.36, 0.78), pants = Color(0.16, 0.18, 0.22), hat = "none"})
+		I.add(Vector3(0, 0, 9.0), 3.5, "Autohaus Villach: Fahrzeuge kaufen & wechseln", func(): game.open_dealer(), null, d_sn)
+		return
+	var dnode := Node3D.new()
+	dnode.name = "AutohausVillach"
+	add_child(dnode)
+	var dp: Vector3 = dealer.pos
+	var dy: float = float(dealer.yaw)
+	var fwd := Vector3(sin(dy), 0, cos(dy))
+	var rgt := Vector3(fwd.z, 0, -fwd.x)
+	var base_y := world.height_at(dp.x, dp.z) - 0.2
+	var c := Vector3(dp.x, base_y, dp.z)
+	# Modernes Autohaus-Gebäude (Halle mit Glasfront & Blau-Gold-Blende)
+	_box(dnode, Vector3(18.0, 0.3, 14.0), c + Vector3(0, 0.15, 0), Color(0.32, 0.34, 0.38), true, dy)
+	_box(dnode, Vector3(16.0, 5.2, 8.0), c - fwd * 2.5 + Vector3(0, 2.7, 0), Color(0.92, 0.93, 0.95), true, dy)
+	_box(dnode, Vector3(14.8, 3.6, 0.2), c + fwd * 1.55 + Vector3(0, 2.2, 0), Color(0.45, 0.68, 0.85), false, dy)
+	_box(dnode, Vector3(16.6, 0.6, 8.8), c - fwd * 2.5 + Vector3(0, 5.5, 0), Color(0.12, 0.26, 0.58), false, dy)
+	_box(dnode, Vector3(16.8, 0.22, 9.0), c - fwd * 2.5 + Vector3(0, 5.9, 0), Color(0.95, 0.75, 0.18), false, dy)
+	_sign(dnode, "AUTOHAUS VILLACH", Color(0.12, 0.30, 0.68), c + fwd * 2.2 + Vector3(0, 6.2, 0), dy, 10.5)
+	var npc_pos := Vector3(dealer.door.x, world.height_at(dealer.door.x, dealer.door.z), dealer.door.z)
+	_npc(dnode, "Autohändler Rudi", npc_pos, dy, {shirt = Color(0.14, 0.36, 0.78), pants = Color(0.16, 0.18, 0.22), hat = "none"})
+	I.add(npc_pos, 3.8, "Autohaus Villach: Fahrzeuge kaufen & wechseln", func(): game.open_dealer())
+	# 4 Ausstellungsfahrzeuge direkt vor dem Autohaus
+	var showcase_ids: Array[String] = ["lambo", "nissan_gtr", "camaro_zl1", "ford_pickup_armored"]
+	var offsets: Array[float] = [-6.5, -2.5, 2.5, 6.5]
+	for i in showcase_ids.size():
+		var vid: String = showcase_ids[i]
+		var sp: Vector3 = c + fwd * 5.2 + rgt * offsets[i]
+		sp.y = world.height_at(sp.x, sp.z)
+		var m := VehicleCatalog.make_showcase_model(vid, 1, true)
+		m.position = sp
+		m.rotation.y = dy + (0.35 if offsets[i] < 0.0 else -0.35)
+		dnode.add_child(m)
+		var spec := VehicleCatalog.get_spec(vid)
+		var sb := StaticBody3D.new()
+		sb.position = sp + Vector3(0, float(spec.get("height", 1.4)) * 0.5, 0)
+		sb.rotation.y = m.rotation.y
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(float(spec.get("width", 1.9)), float(spec.get("height", 1.4)), float(spec.get("length", 4.8)))
+		cs.shape = bs
+		sb.add_child(cs)
+		dnode.add_child(sb)
+		I.add(sp + Vector3(0, 0.9, 0), 3.2, "Autohaus: %s ansehen" % str(spec.name), func(): game.open_dealer(vid))

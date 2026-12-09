@@ -9,6 +9,7 @@ signal resume_requested
 signal quit_requested
 signal save_requested
 signal menu_requested
+signal dev_action(kind: String)
 
 const INK := Color(0.14, 0.11, 0.11)
 const PAPER := Color(1.0, 0.97, 0.90, 0.94)
@@ -317,7 +318,7 @@ func _ready() -> void:
 	mt.add_theme_color_override("font_color", gold)
 	title_vb.add_child(mt)
 	var msub := Label.new()
-	msub.text = "Mausrad: Zoomen · Rechtsklick ziehen: Verschieben · Linksklick: Wegpunkt"
+	msub.text = "Mausrad: Zoomen · Rechtsklick ziehen: Verschieben · Linksklick: Wegpunkt" + (" · Shift+Linksklick: Teleport (Dev)" if OS.is_debug_build() else "")
 	msub.add_theme_font_size_override("font_size", 12)
 	msub.add_theme_color_override("font_color", text_dim)
 	title_vb.add_child(msub)
@@ -427,7 +428,7 @@ func _ready() -> void:
 	leg_vb.add_child(leg_h)
 	for sec in [
 		["POSITIONEN", [["Spieler (Du)", gold], ["Mitspieler", Color(0.35, 0.65, 1.0)], ["Wegpunkt", Color(0.95, 0.35, 0.65)]]],
-		["ORTE (POI)", [["G  Gasthaus Pirtscher", Color(0.96, 0.65, 0.20)], ["F  Feuerwehrhaus Korpitsch", Color(0.95, 0.30, 0.30)], ["T  Tankstelle", emerald], ["W  Werkstatt", Color(0.25, 0.78, 0.92)], ["S  Geschäfte (Stadt)", Color(0.75, 0.48, 0.95)]]],
+		["ORTE (POI)", [["G  Gasthaus Pirtscher", Color(0.96, 0.65, 0.20)], ["F  Feuerwehrhaus Korpitsch", Color(0.95, 0.30, 0.30)], ["T  Tankstelle", emerald], ["W  Werkstatt", Color(0.25, 0.78, 0.92)], ["A  Autohaus Villach", Color(0.14, 0.36, 0.78)], ["S  Geschäfte (Stadt)", Color(0.75, 0.48, 0.95)]]],
 		["STRASSENNETZ", [["Hauptstraße (Asphalt)", Color(0.92, 0.94, 0.96)], ["Dorfstraße", Color(0.55, 0.62, 0.72)], ["Schotterweg", Color(0.68, 0.58, 0.45)], ["Bergpfad", Color(0.80, 0.55, 0.20)]]],
 	]:
 		var sec_lbl := Label.new()
@@ -449,6 +450,33 @@ func _ready() -> void:
 			il.add_theme_font_size_override("font_size", 13)
 			il.add_theme_color_override("font_color", text_main)
 			row_hb.add_child(il)
+
+	# 3b. Dev Quick-Teleport Bar (nur im Editor/Debug-Build)
+	if OS.is_debug_build():
+		var dev_bar := PanelContainer.new()
+		dev_bar.add_theme_stylebox_override("panel", map_box.call(Color(0.06, 0.09, 0.13, 0.98), Color(0.20, 0.45, 0.80, 0.6), 1, 8, 8))
+		mv.add_child(dev_bar)
+		var dev_hb := HBoxContainer.new()
+		dev_hb.add_theme_constant_override("separation", 8)
+		dev_bar.add_child(dev_hb)
+		var dev_lbl := Label.new()
+		dev_lbl.text = "DEV TELEPORT:"
+		dev_lbl.add_theme_font_size_override("font_size", 12)
+		dev_lbl.add_theme_color_override("font_color", gold)
+		dev_hb.add_child(dev_lbl)
+		for entry in [
+			["Autohaus Villach", "tp_dealer"],
+			["Gasthaus", "tp_pub"],
+			["Werkstatt", "tp_garage"],
+			["Tankstelle", "tp_gas"],
+			["Mein Haus", "tp_house"],
+			["Zum Wegpunkt", "tp_waypoint"],
+			["+$50.000", "dev_money"],
+		]:
+			var db: Button = map_btn.call(entry[0], Color(0.10, 0.16, 0.26) if entry[1] != "dev_money" else Color(0.10, 0.28, 0.16), text_main, border_col, 10, 6)
+			var action_key: String = entry[1]
+			db.pressed.connect(func(): dev_action.emit(action_key))
+			dev_hb.add_child(db)
 
 	# 4. Bottom Keybinding Bar
 	var ftr := PanelContainer.new()
@@ -740,10 +768,11 @@ func set_progress(v: float) -> void:
 	_progress.value = v * 100.0
 
 
-func set_speed(kmh: float, fuel: float, damage: float, surface: String) -> void:
+func set_speed(kmh: float, fuel: float, damage: float, surface: String, max_kmh := 140.0, tank_cap := Truck.TANK) -> void:
 	_speed_label.text = str(roundi(absf(kmh)))
+	_speed_bar.max_value = maxf(max_kmh, 60.0)
 	_speed_bar.value = absf(kmh)
-	_fuel_bar.value = fuel / Truck.TANK * 100.0
+	_fuel_bar.value = clampf(fuel / maxf(tank_cap, 1.0) * 100.0, 0.0, 100.0)
 	_dmg_bar.value = damage
 	_surface_label.text = surface
 

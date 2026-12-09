@@ -10,6 +10,14 @@ extends VehicleBody3D
 @export var max_steer := 0.55
 @export var top_speed_kmh := 140.0
 @export var reverse_speed_kmh := 25.0
+@export var front_grip_mult := 1.0
+@export var rear_grip_mult := 0.96
+@export var handbrake_rear_slip := 0.42
+@export var suspension_stiffness := 40.0
+@export var suspension_travel := 0.25
+@export var suspension_rest_length := 0.28
+@export var damping_compression := 3.6
+@export var damping_relaxation := 4.5
 
 var world: WorldBuilder
 var driving := false  # sitzt jemand am Steuer (Spieler oder KI)
@@ -73,13 +81,13 @@ func _add_wheel(pos: Vector3, radius: float, steer: bool, tire_c: Color, rim_c: 
 	w.use_as_steering = steer
 	w.use_as_traction = true
 	w.wheel_radius = radius
-	w.wheel_rest_length = 0.28
-	w.suspension_travel = 0.25
-	w.suspension_stiffness = 40.0
-	w.suspension_max_force = 18000.0
-	w.damping_compression = 3.6
-	w.damping_relaxation = 4.5
-	w.wheel_friction_slip = _base_friction
+	w.wheel_rest_length = suspension_rest_length
+	w.suspension_travel = suspension_travel
+	w.suspension_stiffness = suspension_stiffness
+	w.suspension_max_force = maxf(18000.0, mass * 12.0)
+	w.damping_compression = damping_compression
+	w.damping_relaxation = damping_relaxation
+	w.wheel_friction_slip = _base_friction * (front_grip_mult if steer else rear_grip_mult)
 	w.wheel_roll_influence = 0.08
 	add_child(w)
 	var tire := CylinderMesh.new()
@@ -200,7 +208,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		brk = 1.5 if driving else 14.0
 	if handbrake:
-		brk = max_brake * 1.5
+		brk = max_brake * 1.15
 		force = 0.0
 	var wants_drive := driving and absf(throttle) >= 0.05 and not handbrake and not (broken and throttle > 0.0)
 	if wants_drive:
@@ -214,16 +222,17 @@ func _physics_process(delta: float) -> void:
 		force = 0.0
 	engine_force = force
 	brake = brk
+	_apply_handbrake_slip(handbrake and absf(v) > 12.0)
 	_engine.running = driving and not broken
 	_engine.throttle = throttle
 	_engine.speed_kmh = v
 	_on_drive(delta, throttle, v)
 
 	var speed_t := clampf(absf(v) / 110.0, 0.0, 1.0)
-	var steer_limit := max_steer * lerpf(1.0, 0.22, pow(speed_t, 1.2))
+	var steer_limit := max_steer * lerpf(1.0, 0.16, pow(speed_t, 0.95))
 	var target_steer := steer_in * steer_limit
 	var fast_return := absf(steer_in) < 0.05 or (steer_in * _steer < 0.0)
-	var steer_rate := 7.5 if fast_return else 4.5
+	var steer_rate := 8.5 if fast_return else lerpf(2.8, 1.4, speed_t)
 	_steer = move_toward(_steer, target_steer, delta * steer_rate)
 	steering = _steer
 
@@ -308,8 +317,23 @@ func _update_surface() -> void:
 			var kind := world.kind_at(p.x, p.y)
 			f = _base_friction * (0.62 if kind == "forest" else 0.72) * (1.0 - 0.5 * wet) * offroad_mult
 	f *= grip_mult
+	_current_surface_friction = f
 	for w in wheels:
-		w.wheel_friction_slip = f
+		var mult := front_grip_mult if w.use_as_steering else rear_grip_mult
+		w.wheel_friction_slip = f * mult
+
+
+var _current_surface_friction := 2.8
+var _handbrake_slipping := false
+
+
+func _apply_handbrake_slip(active: bool) -> void:
+	if active == _handbrake_slipping:
+		return
+	_handbrake_slipping = active
+	for w in wheels:
+		if not w.use_as_steering:
+			w.wheel_friction_slip = _current_surface_friction * rear_grip_mult * (handbrake_rear_slip if active else 1.0)
 
 
 func _make_vehicle_particles(col: Color, cnt: int, life: float, radius: float) -> GPUParticles3D:

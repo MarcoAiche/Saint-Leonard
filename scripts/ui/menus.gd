@@ -194,7 +194,10 @@ static func garage(game: Node) -> void:
 	var body := window(hud, "Werkstatt Gust")
 	var reopen := func(): garage(game)
 	var t: Dictionary = GameState.truck
-	text(body, "Schaden: %d %%   Tank: %d l" % [int(t.damage), int(t.fuel)])
+	text(body, "Aktives Fahrzeug: %s   |   Schaden: %d %%   Tank: %d l" % [VehicleCatalog.display_name(GameState.active_vehicle()), int(t.damage), int(t.fuel)])
+	row(body, "Eigene Fahrzeuge wechseln (%d in Garage)" % GameState.owned_vehicles.size(), "Garage", func():
+		var bay: Vector3 = game.landmarks.garage.bay
+		DealershipMenu.open(game, "garage", bay, float(game.landmarks.garage.yaw)))
 	var repair := int(t.damage * 9.0)
 	row(body, "Reparieren ($%d)" % repair, "Reparieren", func():
 		if GameState.pay(repair):

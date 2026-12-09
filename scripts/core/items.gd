@@ -11,6 +11,7 @@ const SHOP_NAMES := {
 	"butcher": "Fleischerei",
 	"pub": "Gasthaus Pirtscher",
 	"fire": "Feuerwehrhaus Korpitsch (Bar)",
+	"dealer": "Autohaus Villach",
 }
 
 const ITEMS := {

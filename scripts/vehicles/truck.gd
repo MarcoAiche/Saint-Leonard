@@ -15,6 +15,7 @@ const BED_SLOTS := [Vector3(-0.25, 0.46, -1.75), Vector3(0.25, 0.46, -1.75), Vec
 const SEATS := {driver = Vector3(0.42, 0.75, 0.25), passenger = Vector3(-0.42, 0.75, 0.25), bed_l = Vector3(-0.5, 0.9, -1.6), bed_r = Vector3(0.5, 0.9, -1.6)}
 
 var owner_name := ""
+var vehicle_id := "l200"
 var cargo: Array[Node3D] = []
 var occupants := {}  # Sitz -> Spielername (Mehrspieler)
 var winching := false
@@ -63,8 +64,41 @@ func _ready() -> void:
 	_last_pos = global_position
 
 
-## Aussehen und Fahrwerk nach den aktuellen Umbauten neu aufbauen
+## Aussehen und Fahrwerk nach dem aktuellen Fahrzeugmodell und den Umbauten neu aufbauen
+func get_spec() -> Dictionary:
+	return VehicleCatalog.get_spec(vehicle_id)
+
+
+func get_seats() -> Dictionary:
+	return get_spec().get("seats", SEATS)
+
+
+func get_cargo_slots() -> Array:
+	return get_spec().get("cargo_slots", BED_SLOTS)
+
+
+func can_hitch_trailer() -> bool:
+	return bool(get_spec().get("has_hitch", false))
+
+
+func get_hitch_local() -> Vector3:
+	return get_spec().get("hitch", HITCH)
+
+
+func tank_capacity() -> float:
+	return float(get_spec().get("tank", TANK))
+
+
+func has_open_bed() -> bool:
+	var s := get_spec()
+	return bool(s.get("has_bed", false)) and not bool(s.get("enclosed_cargo", false))
+
+
 func rebuild() -> void:
+	vehicle_id = str(GameState.truck.get("model", "l200"))
+	if not VehicleCatalog.VEHICLES.has(vehicle_id):
+		vehicle_id = "l200"
+	var spec := get_spec()
 	var up: Dictionary = GameState.truck.upgrades
 	for c in _body.get_children():
 		c.queue_free()
@@ -84,113 +118,142 @@ func rebuild() -> void:
 			cs.queue_free()
 	_body_colliders.clear()
 
+	# Physik-Profil des gewählten Fahrzeugs übernehmen
+	mass = float(spec.get("mass", 1950.0))
+	center_of_mass = spec.get("com", Vector3(0, -0.42, 0.22))
+	max_engine_force = float(spec.get("engine_force", 7500.0))
+	top_speed_kmh = float(spec.get("top_speed", 135.0))
+	reverse_speed_kmh = float(spec.get("reverse_speed", 26.0))
+	max_steer = float(spec.get("max_steer", 0.55))
+	_base_friction = float(spec.get("base_friction", 2.8))
+	front_grip_mult = float(spec.get("front_grip", 1.0))
+	rear_grip_mult = float(spec.get("rear_grip", 0.96))
+	handbrake_rear_slip = float(spec.get("handbrake_slip", 0.42))
+	suspension_stiffness = float(spec.get("susp_stiff", 40.0))
+	suspension_travel = float(spec.get("susp_travel", 0.26))
+	suspension_rest_length = float(spec.get("susp_rest", 0.28))
+	damping_compression = float(spec.get("damp_comp", 3.6))
+	damping_relaxation = float(spec.get("damp_relax", 4.5))
+
+	var is_pickup := bool(spec.get("pickup_bolt_ons", false))
 	var paint: Color = Items.PAINTS[int(GameState.truck.paint) % Items.PAINTS.size()][1]
-	var lift := 0.22 if up.has("lift") else 0.0
+	var lift := (0.22 if is_pickup else 0.06) if up.has("lift") else 0.0
 	var mud := up.has("mud_tires")
 	_body.position.y = lift
-	_rebuild_bed_colliders(lift)
+	_rebuild_vehicle_colliders(spec, lift)
 	var dark := Color(0.14, 0.14, 0.15)
-	var glass := Color(0.45, 0.6, 0.7)
-	var glb_path := "res://assets/models/vehicles/pickup_truck.glb" if ResourceLoader.exists("res://assets/models/vehicles/pickup_truck.glb") else "res://assets/models/vehicles/pickup_4x4.glb"
-	var loaded_glb := _load_pickup_glb(glb_path)
-	if loaded_glb != null:
-		_body.add_child(loaded_glb)
+	var loaded := VehicleCatalog.load_vehicle_glb(vehicle_id, false, 1)
+	var has_glb := loaded.root != null
+	if has_glb:
+		_body.add_child(loaded.root)
+		for gw in loaded.wheels:
+			_glb_wheels.append(gw)
+		for fw in loaded.front_wheels:
+			_glb_front_wheels.append(fw)
 	else:
-		# Unterbau und Motorhaube
-		_box(_body, Vector3(1.9, 0.55, 5.0), Vector3(0, 0.12, -0.3), paint)
-		_box(_body, Vector3(1.86, 0.25, 1.5), Vector3(0, 0.5, 1.45), paint.lightened(0.04))  # Haube
-		_box(_body, Vector3(1.94, 0.16, 5.08), Vector3(0, -0.18, -0.3), dark)  # Schweller
-		# Kabine (Ebene 3: in der Ego-Ansicht im Auto ausgeblendet, damit man hinaussieht)
-		for cab in [_box(_body, Vector3(1.8, 0.8, 1.9), Vector3(0, 0.88, 0.35), paint),
-				_box(_body, Vector3(1.82, 0.5, 1.4), Vector3(0, 0.98, 0.35), glass, false),
-				_box(_body, Vector3(1.6, 0.5, 1.92), Vector3(0, 0.98, 0.35), glass, false),
-				_box(_body, Vector3(1.84, 0.08, 1.96), Vector3(0, 1.3, 0.35), paint.darkened(0.1))]:
-			cab.layers = 4
-		# Armaturenbrett und Lenkrad (nur innen zu sehen)
-		_box(_body, Vector3(1.6, 0.25, 0.3), Vector3(0, 0.62, 1.1), dark)
-		var wheel_ring := _box(_body, Vector3(0.38, 0.38, 0.04), Vector3(0.42, 0.82, 0.85), dark)
-		wheel_ring.rotation.x = -0.5
-		# Ladefläche mit Bordwänden
-		_box(_body, Vector3(1.8, 0.1, 2.2), Vector3(0, 0.45, -1.65), dark)
-		for sx in [-0.88, 0.88]:
-			_box(_body, Vector3(0.08, 0.45, 2.2), Vector3(sx, 0.68, -1.65), paint)
-		_box(_body, Vector3(1.8, 0.45, 0.08), Vector3(0, 0.68, -2.75), paint)  # Heckklappe
-		_box(_body, Vector3(1.8, 0.45, 0.08), Vector3(0, 0.68, -0.55), paint)
-		# Kühlergrill, Lichter, Nummer
-		_box(_body, Vector3(1.4, 0.32, 0.06), Vector3(0, 0.38, 2.22), dark)
-		for x in [-0.68, 0.68]:
-			_box(_body, Vector3(0.32, 0.18, 0.06), Vector3(x, 0.45, 2.22), Color(1.0, 0.95, 0.7), false)
-			_box(_body, Vector3(0.2, 0.25, 0.06), Vector3(x, 0.5, -2.8), Color(0.9, 0.12, 0.1), false)
-		_box(_body, Vector3(0.5, 0.14, 0.04), Vector3(0, 0.05, 2.24), Color(0.95, 0.95, 0.9), false)
-		_box(_body, Vector3(0.5, 0.14, 0.04), Vector3(0, 0.2, -2.82), Color(0.95, 0.95, 0.9), false)
-	if up.has("bullbar"):
-		for x in [-0.6, 0.6]:
-			_box(_body, Vector3(0.08, 0.7, 0.08), Vector3(x, 0.3, 2.45), dark)
-		_box(_body, Vector3(1.5, 0.08, 0.08), Vector3(0, 0.62, 2.45), dark)
-		_box(_body, Vector3(1.5, 0.08, 0.08), Vector3(0, 0.1, 2.48), dark)
-	if up.has("winch"):
-		_box(_body, Vector3(0.6, 0.25, 0.25), Vector3(0, 0.0, 2.35), Color(0.2, 0.2, 0.2))
-		_box(_body, Vector3(0.1, 0.1, 0.12), Vector3(0, 0.0, 2.52), Color(0.85, 0.7, 0.1), false)
-	if up.has("roof_rack"):
-		_box(_body, Vector3(1.6, 0.06, 1.6), Vector3(0, 1.45, 0.3), dark)
-		for x in [-0.78, 0.78]:
-			_box(_body, Vector3(0.05, 0.15, 1.6), Vector3(x, 1.4, 0.3), dark)
-		_box(_body, Vector3(0.8, 0.3, 0.6), Vector3(0.3, 1.63, 0.1), Color(0.3, 0.4, 0.25))  # Kiste
-	if up.has("spotlights"):
-		_box(_body, Vector3(1.5, 0.12, 0.12), Vector3(0, 1.42, 1.15), dark)
-		for x in [-0.6, -0.2, 0.2, 0.6]:
-			_box(_body, Vector3(0.24, 0.2, 0.1), Vector3(x, 1.52, 1.18), Color(1, 1, 0.85), false)
+		var fallback := VehicleCatalog.make_showcase_model(vehicle_id, 1)
+		fallback.position = Vector3(0, float(spec.get("body_y", -0.40)), float(spec.get("body_z", 0.0)))
+		_body.add_child(fallback)
+
+	# Visuelle Pickup-Anbauten nur an Pickups (L200 / Hilux / Ford), Physik-Umbauten wirken auf alle Autos
+	if is_pickup and vehicle_id == "l200":
+		if up.has("bullbar"):
+			for x in [-0.6, 0.6]:
+				_box(_body, Vector3(0.08, 0.7, 0.08), Vector3(x, 0.3, 2.45), dark)
+			_box(_body, Vector3(1.5, 0.08, 0.08), Vector3(0, 0.62, 2.45), dark)
+			_box(_body, Vector3(1.5, 0.08, 0.08), Vector3(0, 0.1, 2.48), dark)
+		if up.has("winch"):
+			_box(_body, Vector3(0.6, 0.25, 0.25), Vector3(0, 0.0, 2.35), Color(0.2, 0.2, 0.2))
+			_box(_body, Vector3(0.1, 0.1, 0.12), Vector3(0, 0.0, 2.52), Color(0.85, 0.7, 0.1), false)
+		if up.has("roof_rack"):
+			_box(_body, Vector3(1.6, 0.06, 1.6), Vector3(0, 1.45, 0.3), dark)
+			for x in [-0.78, 0.78]:
+				_box(_body, Vector3(0.05, 0.15, 1.6), Vector3(x, 1.4, 0.3), dark)
+			_box(_body, Vector3(0.8, 0.3, 0.6), Vector3(0.3, 1.63, 0.1), Color(0.3, 0.4, 0.25))
+		if up.has("spotlights"):
+			_box(_body, Vector3(1.5, 0.12, 0.12), Vector3(0, 1.42, 1.15), dark)
+			for x in [-0.6, -0.2, 0.2, 0.6]:
+				_box(_body, Vector3(0.24, 0.2, 0.1), Vector3(x, 1.52, 1.18), Color(1, 1, 0.85), false)
+				var s := SpotLight3D.new()
+				s.position = Vector3(x, 1.52 + lift, 1.25)
+				s.rotation.y = PI
+				s.rotation.x = -0.12
+				s.spot_range = 110.0
+				s.spot_angle = 22.0
+				s.light_energy = 6.0
+				s.visible = false
+				add_child(s)
+				_spots.append(s)
+		if up.has("exhaust"):
+			for x in [-0.5, 0.5]:
+				var pipe := _box(_body, Vector3(0.12, 0.12, 0.3), Vector3(x, -0.12, -2.9), Color(0.7, 0.7, 0.72))
+				pipe.rotation.x = 0.1
+		if up.has("armor"):
+			_box(_body, Vector3(1.6, 0.06, 3.2), Vector3(0, -0.26, 0.2), Color(0.5, 0.5, 0.52))
+	elif up.has("spotlights"):
+		# Zusatzscheinwerfer-Lichtkegel auch bei anderen Autos nutzbar
+		var hl_z := float(spec.get("length", 4.8)) * 0.45
+		for x in [-0.45, 0.45]:
 			var s := SpotLight3D.new()
-			s.position = Vector3(x, 1.52 + lift, 1.25)
+			s.position = Vector3(x, 0.8 + lift, hl_z)
 			s.rotation.y = PI
-			s.rotation.x = -0.12
+			s.rotation.x = -0.10
 			s.spot_range = 110.0
-			s.spot_angle = 22.0
-			s.light_energy = 6.0
+			s.spot_angle = 24.0
+			s.light_energy = 5.0
 			s.visible = false
 			add_child(s)
 			_spots.append(s)
-	if up.has("exhaust"):
-		for x in [-0.5, 0.5]:
-			var pipe := _box(_body, Vector3(0.12, 0.12, 0.3), Vector3(x, -0.12, -2.9), Color(0.7, 0.7, 0.72))
-			pipe.rotation.x = 0.1
-	if up.has("armor"):
-		_box(_body, Vector3(1.6, 0.06, 3.2), Vector3(0, -0.26, 0.2), Color(0.5, 0.5, 0.52))
 
-	# Räder (Geländereifen sind größer und grobstollig)
-	var r := 0.48 if mud else 0.42
+	# Räder nach Fahrzeugprofil (bei geladenem GLB bleiben die Physik-Räder unsichtbar, da das GLB eigene Räder hat)
+	var base_r := float(spec.get("wheel_radius", 0.42))
+	var r := (base_r + 0.05) if (mud and is_pickup) else base_r
+	var wx := float(spec.get("wheel_x", 0.88))
+	var wzf := float(spec.get("wheel_zf", 1.48))
+	var wzr := float(spec.get("wheel_zr", -1.62))
+	var wy := float(spec.get("wheel_y", -0.05))
 	var tire_c := Color(0.1, 0.1, 0.11) if mud else Color(0.14, 0.14, 0.16)
-	for p in [Vector3(0.9, -0.05, 1.55), Vector3(-0.9, -0.05, 1.55), Vector3(0.9, -0.05, -1.75), Vector3(-0.9, -0.05, -1.75)]:
+	for p in [Vector3(wx, wy, wzf), Vector3(-wx, wy, wzf), Vector3(wx, wy, wzr), Vector3(-wx, wy, wzr)]:
 		var w := _add_wheel(p + Vector3(0, lift * 0.3, 0), r, p.z > 0, tire_c, Color(0.75, 0.75, 0.78), 0.36 if mud else 0.28)
-		w.wheel_rest_length = 0.28 + lift * 0.5
-		w.suspension_travel = 0.26 + lift * 0.5
-		w.suspension_stiffness = 40.0 if up.has("lift") else 48.0
-		if _glb_wheels.size() == 4:
+		w.wheel_rest_length = suspension_rest_length + lift * 0.5
+		w.suspension_travel = suspension_travel + lift * 0.5
+		w.suspension_stiffness = suspension_stiffness * (0.9 if up.has("lift") else 1.0)
+		if has_glb:
 			for ch in w.get_children():
 				if ch is Node3D:
 					(ch as Node3D).visible = false
 		elif mud:
-			# Stollen andeuten
 			for k in 8:
 				var a := TAU * k / 8.0
 				var lug := _box(w, Vector3(0.38, 0.06, 0.1), Vector3(0, cos(a) * r, sin(a) * r), Color(0.08, 0.08, 0.08), false)
 				lug.rotation.x = -a
-	_add_headlights(2.3, 0.45 + lift, 0.68)
-	# Anhängerkupplung (bündig unter der hinteren Stoßstange)
-	_box(_body, Vector3(0.08, 0.07, 0.24), Vector3(0, -0.04, -2.72), Color(0.15, 0.15, 0.16))
-	var ball := _box(_body, Vector3(0.08, 0.08, 0.08), HITCH, Color(0.6, 0.6, 0.62))
-	ball.name = "Kupplungskugel"
+
+	var front_z := float(spec.get("length", 5.0)) * 0.46 + float(spec.get("body_z", 0.0))
+	var light_x := float(spec.get("width", 1.85)) * 0.36
+	_add_headlights(front_z, 0.40 + lift, light_x)
+	if can_hitch_trailer():
+		var hpos := get_hitch_local()
+		_box(_body, Vector3(0.08, 0.07, 0.24), Vector3(0, hpos.y - 0.08, hpos.z + 0.10), Color(0.15, 0.15, 0.16))
+		var ball := _box(_body, Vector3(0.08, 0.08, 0.08), hpos, Color(0.6, 0.6, 0.62))
+		ball.name = "Kupplungskugel"
 	if _tarp_node != null:
 		_tarp_node.position.y = _body.position.y
+		if not has_open_bed():
+			_tarp_node.visible = false
+			tarp_on = false
 	if _strap_node != null:
 		_strap_node.position.y = _body.position.y
+		if not has_open_bed():
+			_strap_node.visible = false
 	set_lights(lights_on)
-	grip_mult = 1.0
-	offroad_mult = 1.45 if mud else 1.0
+	grip_mult = 1.08 if up.has("mud_tires") and not is_pickup else 1.0
+	offroad_mult = float(spec.get("offroad_base", 1.0)) * (1.38 if mud else 1.0)
 	if up.has("lift"):
 		offroad_mult *= 1.12
 	if _engine:
 		_engine.volume_db = 4.0 if up.has("exhaust") else 0.0
+	if world:
+		_update_surface()
 
 
 func _build_editor_preview() -> void:
@@ -276,10 +339,12 @@ func is_mine() -> bool:
 
 
 func _on_drive(delta: float, throttle: float, v: float) -> void:
-	var wr := 0.48 if GameState.truck.upgrades.has("mud_tires") else 0.42
+	var wr := float(get_spec().get("wheel_radius", 0.42))
+	if GameState.truck.upgrades.has("mud_tires") and bool(get_spec().get("pickup_bolt_ons", false)):
+		wr += 0.05
 	for gw in _glb_wheels:
 		if is_instance_valid(gw):
-			gw.rotate_x((v / 3.6) * delta / wr)
+			gw.rotate_x((v / 3.6) * delta / maxf(wr, 0.15))
 	for fw in _glb_front_wheels:
 		if is_instance_valid(fw):
 			fw.rotation.y = _steer
@@ -301,6 +366,7 @@ func _on_bump(speed: float) -> void:
 		return
 	var up: Dictionary = GameState.truck.upgrades
 	var protect := 0.35 if up.has("armor") else 1.0
+	protect *= float(get_spec().get("damage_mult", 1.0))
 	if up.has("lift"):
 		protect *= 0.7
 	# nur wer im Gelände richtig rast, ruiniert das Auto
@@ -308,30 +374,56 @@ func _on_bump(speed: float) -> void:
 		GameState.truck.damage = minf(100.0, GameState.truck.damage + (speed - 75.0) * 0.0007 * protect)
 
 
-func _rebuild_bed_colliders(lift: float) -> void:
-	var specs := [
-		[Vector3(1.66, 0.65, 2.75), Vector3(0, 0.15 + lift * 0.4, 0.825)],   # Motorhaube & Vorderbau
-		[Vector3(1.66, 0.72, 1.80), Vector3(0, 0.85 + lift, 0.35)],          # Kabine
-		[Vector3(1.66, 0.14, 2.25), Vector3(0, 0.22 + lift, -1.675)],        # Ladeboden
-		[Vector3(0.10, 0.45, 2.25), Vector3(-0.78, 0.50 + lift, -1.675)],    # Linke Bordwand
-		[Vector3(0.10, 0.45, 2.25), Vector3(0.78, 0.50 + lift, -1.675)],     # Rechte Bordwand
-		[Vector3(1.66, 0.48, 0.10), Vector3(0, 0.52 + lift, -0.58)],         # Stirnwand zur Kabine
-		[Vector3(1.66, 0.28, 0.08), Vector3(0, 0.40 + lift, -2.76)],         # Heckklappe (0.28m Lippe)
-	]
-	for sp in specs:
-		var cs := CollisionShape3D.new()
-		var bs := BoxShape3D.new()
-		bs.size = sp[0]
-		cs.shape = bs
-		cs.position = sp[1]
-		add_child(cs)
-		_body_colliders.append(cs)
+func _rebuild_vehicle_colliders(spec: Dictionary, lift: float) -> void:
+	if has_open_bed():
+		var w := float(spec.get("width", 1.85))
+		var sx := w / 1.85
+		var l := float(spec.get("length", 5.0))
+		var sz := l / 5.0
+		var specs := [
+			[Vector3(1.66 * sx, 0.65, 2.75 * sz), Vector3(0, 0.15 + lift * 0.4, 0.825 * sz)],
+			[Vector3(1.66 * sx, 0.72, 1.80 * sz), Vector3(0, 0.85 + lift, 0.35 * sz)],
+			[Vector3(1.66 * sx, 0.14, 2.25 * sz), Vector3(0, 0.22 + lift, -1.675 * sz)],
+			[Vector3(0.10, 0.45, 2.25 * sz), Vector3(-0.78 * sx, 0.50 + lift, -1.675 * sz)],
+			[Vector3(0.10, 0.45, 2.25 * sz), Vector3(0.78 * sx, 0.50 + lift, -1.675 * sz)],
+			[Vector3(1.66 * sx, 0.48, 0.10), Vector3(0, 0.52 + lift, -0.58 * sz)],
+			[Vector3(1.66 * sx, 0.28, 0.08), Vector3(0, 0.40 + lift, -2.76 * sz)],
+		]
+		for sp in specs:
+			var cs := CollisionShape3D.new()
+			var bs := BoxShape3D.new()
+			bs.size = sp[0]
+			cs.shape = bs
+			cs.position = sp[1]
+			add_child(cs)
+			_body_colliders.append(cs)
+	else:
+		var w := float(spec.get("width", 1.85)) * 0.92
+		var h := float(spec.get("height", 1.35))
+		var l := float(spec.get("length", 4.6)) * 0.96
+		var by := float(spec.get("body_y", -0.35))
+		var bz := float(spec.get("body_z", 0.0))
+		var lower_h := h * 0.46
+		var upper_h := h * 0.42
+		var specs := [
+			[Vector3(w, lower_h, l), Vector3(0, by + lower_h * 0.5 + 0.12 + lift * 0.4, bz)],
+			[Vector3(w * 0.88, upper_h, l * 0.54), Vector3(0, by + lower_h + upper_h * 0.5 + 0.08 + lift, bz - l * 0.04)],
+		]
+		for sp in specs:
+			var cs := CollisionShape3D.new()
+			var bs := BoxShape3D.new()
+			bs.size = sp[0]
+			cs.shape = bs
+			cs.position = sp[1]
+			add_child(cs)
+			_body_colliders.append(cs)
 
 
 func _on_crash(dv: float) -> void:
 	if not is_mine():
 		return
 	var protect := 0.5 if GameState.truck.upgrades.has("bullbar") else 1.0
+	protect *= float(get_spec().get("damage_mult", 1.0))
 	GameState.truck.damage = minf(100.0, GameState.truck.damage + maxf(0.0, dv - 12.0) * 0.45 * protect)
 
 
@@ -347,7 +439,7 @@ func next_station() -> String:
 # ------------------------------------------------------------------ Ladefläche
 
 func has_space() -> bool:
-	return cargo.size() < BED_SLOTS.size()
+	return cargo.size() < get_cargo_slots().size()
 
 
 ## Ladung mit Spanngurten sichern (ab Werk dabei, müssen manuell angebracht werden)
@@ -392,8 +484,9 @@ func set_strapped(on: bool) -> void:
 
 func _cargo_slot_transform(n: Node3D, slot_idx: int) -> Transform3D:
 	var lift := _body.position.y if _body else 0.0
-	var base: Vector3 = BED_SLOTS[mini(slot_idx, BED_SLOTS.size() - 1)]
-	var pos := Vector3(base.x, 0.46 + lift, base.z)
+	var slots := get_cargo_slots()
+	var base: Vector3 = slots[mini(slot_idx, slots.size() - 1)] if not slots.is_empty() else BED_SLOTS[0]
+	var pos := Vector3(base.x, base.y + lift, base.z)
 	var rot := Vector3.ZERO
 	if not n.is_in_group("carryable_keg"):
 		var has_skel := not n.find_children("*", "Skeleton3D", true, false).is_empty()
@@ -594,7 +687,10 @@ func show_remote_cargo(list: Array) -> void:
 	for c in get_children():
 		if c.has_meta("remote_cargo"):
 			c.queue_free()
-	for i in mini(list.size(), BED_SLOTS.size()):
+	var slots := get_cargo_slots()
+	if slots.is_empty():
+		return
+	for i in mini(list.size(), slots.size()):
 		var kind: String = str(list[i])
 		var n: Node3D
 		if Animal.SPECIES.has(kind):
@@ -604,6 +700,6 @@ func show_remote_cargo(list: Array) -> void:
 		else:
 			n = Placeables.model(kind if kind in ["moonshine", "moonshine_keg", "empty_keg"] else "crate")
 		n.set_meta("remote_cargo", true)
-		n.position = BED_SLOTS[i] + Vector3(0, _body.position.y - 0.1, 0)
+		n.position = slots[i] + Vector3(0, _body.position.y - 0.1, 0)
 		n.rotation.y = PI / 2
 		add_child(n)

@@ -170,7 +170,9 @@ func couple(truck: Node3D) -> void:
 	var tb: Vector3 = truck.global_basis.z
 	tb.y = 0
 	tb = tb.normalized()
-	var ball: Vector3 = truck.global_transform * Truck.HITCH
+	if not truck.can_hitch_trailer():
+		return
+	var ball: Vector3 = truck.global_transform * truck.get_hitch_local()
 	var origin := ball - tb * HITCH.z
 	origin.y = ball.y - HITCH.y
 	global_transform = Transform3D(Basis.looking_at(-tb, Vector3.UP), origin)
@@ -195,7 +197,7 @@ func uncouple() -> void:
 
 ## Pickup steht so, dass man einkuppeln kann?
 func can_couple(truck: Node3D) -> bool:
-	return not towed_by and (truck.global_transform * Truck.HITCH).distance_to(hitch_point()) < 4.0
+	return not towed_by and truck != null and truck.can_hitch_trailer() and (truck.global_transform * truck.get_hitch_local()).distance_to(hitch_point()) < 4.0
 
 
 # ------------------------------------------------------------------ Ladung

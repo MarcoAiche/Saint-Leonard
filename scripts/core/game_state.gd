@@ -32,7 +32,8 @@ var smoke_time := 0.0  # Sekunden ruhige Hand nach einer Zigarette
 var cough_timer := 0.0
 var outfit := Outfit.DEFAULT.duplicate()  # Figur und Kleidung (siehe Outfit)
 var wardrobe: Array = []  # Kleidungsstücke, die man schon einmal angezogen hat (bleiben freigeschaltet)
-var truck := {paint = 0, upgrades = {}, fuel = 70.0, damage = 0.0, cargo = []}
+var truck := {model = "l200", paint = 0, upgrades = {}, fuel = 70.0, damage = 0.0, cargo = []}
+var owned_vehicles: Array = ["l200"]  # Gekaufte Fahrzeuge (IDs aus VehicleCatalog)
 var house := -1  # Bauplatz-Nummer des eigenen Hauses
 var furniture: Array = []  # [{id, pos:[x,y,z], rot}]
 var house_chest := {}  # Inhalt der eingebauten Truhe im eigenen Haus: id -> Anzahl
@@ -253,12 +254,35 @@ func find_placed(uid: int) -> Dictionary:
 	return {}
 
 
+func owns_vehicle(id: String) -> bool:
+	return id in owned_vehicles
+
+
+func active_vehicle() -> String:
+	return str(truck.get("model", "l200"))
+
+
+func buy_vehicle(id: String) -> String:
+	if not VehicleCatalog.VEHICLES.has(id):
+		return "Unbekanntes Fahrzeug"
+	var spec := VehicleCatalog.get_spec(id)
+	if not bool(spec.get("buyable", false)):
+		return "Nicht verkäuflich"
+	if owns_vehicle(id):
+		return "Gehört dir bereits"
+	var price := int(spec.get("price", 0))
+	if not pay(price):
+		return "Zu wenig Geld ($%d benötigt)" % price
+	owned_vehicles.append(id)
+	return ""
+
+
 # ---------------------------------------------------------------- Speichern
 
 func profile_dict() -> Dictionary:
 	return {
 		player_name = player_name, money = money, inv = inv, inv_layout = inv_layout, loaded = loaded, health = health, bac = bac,
-		outfit = _colors_out(outfit), truck = truck, house = house, furniture = furniture, house_chest = house_chest, wardrobe = wardrobe, photos = photos,
+		outfit = _colors_out(outfit), truck = truck, owned_vehicles = owned_vehicles, house = house, furniture = furniture, house_chest = house_chest, wardrobe = wardrobe, photos = photos,
 		story = story, side_jobs = side_jobs, stats = stats, trophies = trophies, minimap_on = minimap_on,
 	}
 
@@ -281,6 +305,14 @@ func apply_profile(d: Dictionary) -> void:
 	money = int(money)
 	loaded = int(loaded)
 	house = int(house)
+	if not truck.has("model") or not VehicleCatalog.VEHICLES.has(str(truck.model)):
+		truck["model"] = "l200"
+	if owned_vehicles.is_empty():
+		owned_vehicles = ["l200"]
+	if not ("l200" in owned_vehicles):
+		owned_vehicles.insert(0, "l200")
+	if not (str(truck.model) in owned_vehicles):
+		owned_vehicles.append(str(truck.model))
 	money_changed.emit(money)
 	inventory_changed.emit()
 
@@ -489,7 +521,8 @@ func reset_new_game() -> void:
 	health = 100.0
 	stamina = 100.0
 	bac = 0.0
-	truck = {paint = 0, upgrades = {}, fuel = 70.0, damage = 0.0, cargo = [], trailer = false}
+	truck = {model = "l200", paint = 0, upgrades = {}, fuel = 70.0, damage = 0.0, cargo = [], trailer = false}
+	owned_vehicles = ["l200"]
 	house = -1
 	furniture = []
 	wardrobe = []

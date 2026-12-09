@@ -515,6 +515,8 @@ func _start_game() -> void:
 	car.world = world
 	car.owner_name = GameState.player_name
 	car.player_input = true
+	if scene_car != null:
+		car.rebuild()
 
 	var scene_atv := get_node_or_null("WorldOverlays/Vehicles/ATV") as ATV
 	if scene_atv != null:
@@ -558,6 +560,10 @@ func _start_game() -> void:
 		if car_marker != null:
 			fb_car_pos = car_marker.global_position
 			fb_car_yaw = car_marker.global_rotation.y
+	var home_sp := home_driveway_spawn()
+	if not home_sp.is_empty():
+		fb_car_pos = home_sp.pos
+		fb_car_yaw = float(home_sp.yaw)
 	var tr_saved: Dictionary = GameState.vehicles_state.get("truck", {})
 	var tr_pos := GameState._v3_from_arr(tr_saved.get("pos", null))
 	var tr_yaw := float(tr_saved.get("rot", fb_car_yaw))
@@ -600,6 +606,8 @@ func _start_game() -> void:
 		hud.minimap.setup(world)
 		hud.big_map.setup(world, true)
 		hud.big_map.clicked.connect(func(p): set_waypoint(p))
+		hud.big_map.teleport_requested.connect(func(p): dev_teleport_to(p))
+		hud.dev_action.connect(func(kind): _on_dev_map_action(kind))
 		hud.resume_requested.connect(func(): set_paused(false))
 		hud.quit_requested.connect(func(): Net.quit_game())
 		hud.save_requested.connect(func():
@@ -892,6 +900,61 @@ func set_waypoint(p: Vector2) -> void:
 		clr.disabled = p == Vector2.INF
 
 
+func _on_dev_map_action(kind: String) -> void:
+	if not OS.is_debug_build():
+		return
+	match kind:
+		"tp_dealer":
+			if not landmarks.dealer.is_empty():
+				var p: Vector3 = landmarks.dealer.door
+				dev_teleport_to(Vector2(p.x, p.z))
+		"tp_pub":
+			var p: Vector3 = landmarks.pub.door
+			dev_teleport_to(Vector2(p.x, p.z))
+		"tp_garage":
+			var p: Vector3 = landmarks.garage.bay
+			dev_teleport_to(Vector2(p.x, p.z))
+		"tp_gas":
+			var p: Vector3 = landmarks.gas.pos
+			dev_teleport_to(Vector2(p.x, p.z))
+		"tp_house":
+			if GameState.house >= 0 and house_nodes.has(GameState.house):
+				var h: Node3D = house_nodes[GameState.house]
+				var half: Vector2 = h.get_meta("half")
+				var p: Vector3 = h.global_transform * Vector3(0, 0, half.y + 4.0)
+				dev_teleport_to(Vector2(p.x, p.z))
+			else:
+				hud.toast("Du besitzt noch kein Haus (im Bauhaus kaufen)", 2.5)
+		"tp_waypoint":
+			if waypoint != Vector2.INF:
+				dev_teleport_to(waypoint)
+			else:
+				hud.toast("Zuerst per Linksklick einen Wegpunkt setzen", 2.0)
+		"dev_money":
+			GameState.add_money(50000)
+			hud.toast("Dev: +$50.000 (Kontostand: $%d)" % GameState.money, 2.5)
+
+
+func dev_teleport_to(p2: Vector2) -> void:
+	if not OS.is_debug_build() or world == null:
+		return
+	var target_y := world.height_at(p2.x, p2.y)
+	var target := Vector3(p2.x, target_y + 0.5, p2.y)
+	if seat != "" and seat_truck != null and is_instance_valid(seat_truck):
+		var fwd := seat_truck.global_basis.z
+		seat_truck.place_at(Vector3(p2.x, target_y + 1.0, p2.y), fwd)
+	else:
+		player.global_position = target
+		player.velocity = Vector3.ZERO
+		player.reset_physics_interpolation()
+		if car != null and is_instance_valid(car):
+			var cp := Vector3(p2.x + 4.5, world.height_at(p2.x + 4.5, p2.y) + 1.0, p2.y)
+			car.place_at(cp, Vector3.FORWARD)
+	if hud.map_open():
+		hud.toggle_map()
+	hud.toast("Teleportiert nach (%.0f, %.0f)" % [p2.x, p2.y], 2.0)
+
+
 # ------------------------------------------------------------------ Interaktion [F]
 
 func _car_door_dist() -> float:
@@ -902,7 +965,7 @@ func _car_door_dist() -> float:
 
 
 func _near_car_bed() -> bool:
-	if not is_instance_valid(car):
+	if not is_instance_valid(car) or not car.has_open_bed():
 		return false
 	var p := player.global_position
 	var bed_center := car.to_global(Vector3(0.0, 0.0, -1.65))
@@ -952,9 +1015,9 @@ func _interact() -> void:
 	for id in remote_trucks:
 		var t: Truck = remote_trucks[id]
 		if player.global_position.distance_to(t.global_position) < ENTER_DISTANCE:
-			var free := ["passenger", "bed_l", "bed_r"].filter(func(s): return not t.occupants.has(s))
-			if not free.is_empty():
-				enter_vehicle(t, free[0])
+			var seat_keys := t.get_seats().keys().filter(func(s): return s != "driver" and not t.occupants.has(s))
+			if not seat_keys.is_empty():
+				enter_vehicle(t, str(seat_keys[0]))
 			return
 
 
@@ -968,7 +1031,7 @@ func _update_interaction() -> String:
 	if player.on_stand:
 		return "[F] Vom Hochstand steigen"
 	if player.carrying:
-		if car.global_position.distance_to(player.global_position) < 5.0:
+		if car.global_position.distance_to(player.global_position) < 5.0 and not car.get_cargo_slots().is_empty():
 			return "[G] Auf die Ladefläche laden   [F] Ablegen"
 		return "[F] Ablegen"
 	var door_d := _car_door_dist()
@@ -1199,7 +1262,8 @@ func enter_vehicle(t: Vehicle, s: String) -> void:
 		if GameState.is_night():
 			t.set_lights(true)
 	Sfx.play_3d(t, Sfx.door(), -2.0)
-	rig.seat_offset = (ATV.SEATS[s] if t is ATV else Truck.SEATS[s]) + Vector3(0, 0.6, 0)
+	var seat_map: Dictionary = ATV.SEATS if t is ATV else ((t as Truck).get_seats() if t is Truck else Truck.SEATS)
+	rig.seat_offset = seat_map.get(s, Vector3(0, 0.7, 0)) + Vector3(0, 0.6, 0)
 	rig.set_target(t, 1.9, 6.5 if t is ATV else 9.0, true, false)
 	rig.yaw = 0.0
 	hud.set_driving(driving)
@@ -1352,12 +1416,13 @@ func sell_truck_cargo() -> void:
 
 
 func fuel_prompt() -> String:
-	var need := int(ceil(Truck.TANK - float(GameState.truck.fuel)))
+	var need := int(ceil(car.tank_capacity() - float(GameState.truck.fuel)))
 	return "Volltanken (%d l, $%d)" % [need, int(need * 1.85)]
 
 
 func refuel() -> void:
-	var need := Truck.TANK - float(GameState.truck.fuel)
+	var cap := car.tank_capacity()
+	var need := cap - float(GameState.truck.fuel)
 	var cost := int(need * 1.85)
 	if need < 1.0:
 		hud.toast("Der Tank ist voll")
@@ -1365,16 +1430,16 @@ func refuel() -> void:
 	if not GameState.pay(cost):
 		var liters := float(maxi(GameState.money, 0)) / 1.85
 		GameState.pay(maxi(GameState.money, 0))
-		GameState.truck.fuel = float(GameState.truck.fuel) + liters
+		GameState.truck.fuel = minf(cap, float(GameState.truck.fuel) + liters)
 		hud.toast("Für %d l hat's gereicht" % int(liters))
 		return
-	GameState.truck.fuel = Truck.TANK
+	GameState.truck.fuel = cap
 	hud.toast("Vollgetankt: $%d" % cost)
 
 
 func use_jerrycan() -> void:
 	if GameState.take("jerrycan"):
-		GameState.truck.fuel = minf(Truck.TANK, float(GameState.truck.fuel) + 20.0)
+		GameState.truck.fuel = minf(car.tank_capacity(), float(GameState.truck.fuel) + 20.0)
 		hud.toast("20 l nachgefüllt")
 
 
@@ -1460,6 +1525,125 @@ func open_garage() -> void:
 	Menus.garage(self)
 
 
+func open_dealer(initial_id := "") -> void:
+	if landmarks.dealer.is_empty():
+		return
+	DealershipMenu.open(self, "dealer", landmarks.dealer.bay, float(landmarks.dealer.yaw), initial_id)
+
+
+func home_driveway_spawn() -> Dictionary:
+	if GameState.house < 0:
+		return {}
+	if house_nodes.has(GameState.house):
+		var house: Node3D = house_nodes[GameState.house]
+		var half: Vector2 = house.get_meta("half")
+		var bay_pos: Vector3 = house.global_transform * Vector3(-2.2, 0.0, half.y + 5.0)
+		bay_pos.y = world.height_at(bay_pos.x, bay_pos.z)
+		return {pos = bay_pos, yaw = house.rotation.y + PI * 0.5}
+	if landmarks != null and GameState.house < landmarks.plots.size():
+		var pl: Dictionary = landmarks.plots[GameState.house]
+		var pyaw := float(pl.yaw)
+		var fwd := Vector3(sin(pyaw), 0.0, cos(pyaw))
+		var rgt := Vector3(fwd.z, 0.0, -fwd.x)
+		var p: Vector3 = pl.pos + fwd * 8.5 - rgt * 2.2
+		p.y = world.height_at(p.x, p.z)
+		return {pos = p, yaw = pyaw + PI * 0.5}
+	return {}
+
+
+func open_home_garage(pl_idx: int) -> void:
+	if not house_nodes.has(pl_idx):
+		return
+	var hsp := home_driveway_spawn()
+	var house: Node3D = house_nodes[pl_idx]
+	var half: Vector2 = house.get_meta("half")
+	var bay_pos: Vector3 = hsp.pos if not hsp.is_empty() else (house.global_transform * Vector3(-2.2, 0.0, half.y + 5.0))
+	var bay_yaw: float = float(hsp.yaw) if not hsp.is_empty() else (house.rotation.y + PI * 0.5)
+	DealershipMenu.open(self, "garage", bay_pos, bay_yaw)
+
+
+func switch_active_vehicle(vid: String, spawn_pos := Vector3.INF, spawn_yaw := 0.0, fresh_buy := false) -> void:
+	if not GameState.owns_vehicle(vid):
+		return
+	if seat != "":
+		exit_vehicle()
+	var new_spec := VehicleCatalog.get_spec(vid)
+	if trailer and trailer.towed_by == car and not bool(new_spec.get("has_hitch", false)):
+		trailer.uncouple()
+		hud.toast("Anhänger abgekuppelt (keine Kupplung an diesem Fahrzeug)", 2.5)
+	var max_slots: int = (new_spec.get("cargo_slots", []) as Array).size()
+	while car.cargo.size() > max_slots:
+		var dropped := car.unload_last()
+		if dropped:
+			car._release_cargo_free(dropped)
+			dropped.global_position = car.global_position + Vector3(randf_range(-2.0, 2.0), 0.6, randf_range(-2.0, 2.0))
+	var old_model := GameState.active_vehicle()
+	GameState.truck["model"] = vid
+	var new_cap := float(new_spec.get("tank", Truck.TANK))
+	if fresh_buy or old_model != vid:
+		GameState.truck.fuel = minf(new_cap, maxf(float(GameState.truck.fuel), new_cap * 0.65))
+		if fresh_buy:
+			GameState.truck.fuel = new_cap
+			GameState.truck.damage = 0.0
+			car.broken = false
+	car.rebuild()
+	if spawn_pos.is_finite():
+		car.place_at(spawn_pos, Vector3(sin(spawn_yaw), 0.0, cos(spawn_yaw)))
+	else:
+		car.place_at(car.global_position, car.global_basis.z)
+	refresh_home_parked_cars()
+
+
+func refresh_home_parked_cars() -> void:
+	if GameState.house < 0 or not house_nodes.has(GameState.house):
+		return
+	var house: Node3D = house_nodes[GameState.house]
+	var old := house.get_node_or_null("HomeParkedCars")
+	if old:
+		for ch in old.get_children():
+			interactions.remove_node(ch)
+		interactions.remove_node(old)
+		old.queue_free()
+	var holder := Node3D.new()
+	holder.name = "HomeParkedCars"
+	house.add_child(holder)
+	var half: Vector2 = house.get_meta("half")
+	var parked_ids: Array = []
+	var active := GameState.active_vehicle()
+	for vid_raw in GameState.owned_vehicles:
+		var vid := str(vid_raw)
+		if vid != active:
+			parked_ids.append(vid)
+	var max_show := mini(parked_ids.size(), 4)
+	# Sauber direkt VOR dem Haus nebeneinander aufgereiht (rechts neben der Einfahrt zur Haustür)
+	for i in max_show:
+		var vid: String = parked_ids[i]
+		var spec := VehicleCatalog.get_spec(vid)
+		var local_pos := Vector3(2.4 + float(i) * 2.75, 0.0, half.y + 4.6)
+		var world_p := house.global_transform * local_pos
+		world_p.y = world.height_at(world_p.x, world_p.z)
+		var slot_root := Node3D.new()
+		slot_root.name = "Parked_" + vid
+		holder.add_child(slot_root)
+		slot_root.global_position = world_p
+		slot_root.rotation.y = 0.0
+		var m := VehicleCatalog.make_showcase_model(vid, 1, true)
+		slot_root.add_child(m)
+		var sb := StaticBody3D.new()
+		sb.position = Vector3(0, float(spec.get("height", 1.4)) * 0.5, 0)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(float(spec.get("width", 1.85)), float(spec.get("height", 1.4)), float(spec.get("length", 4.6)))
+		cs.shape = bs
+		sb.add_child(cs)
+		slot_root.add_child(sb)
+		var swap_pos := world_p
+		var swap_yaw := house.rotation.y
+		interactions.add(Vector3(0, 0.9, 0), 3.0, "%s nehmen (tauschen)" % str(spec.name), func():
+			switch_active_vehicle(vid, swap_pos, swap_yaw)
+			hud.toast("%s bereit zum Losfahren!" % str(spec.name), 2.0), null, slot_root)
+
+
 func police_desk() -> void:
 	hud.show_dialog("Polizeiinspektion", police.pay_open_fines(), [["OK", func(): pass]])
 
@@ -1524,6 +1708,29 @@ func refresh_plot(pl: Dictionary) -> void:
 			interactions.add(Vector3(0, 0.6, 0), 2.2, "Schlafen bis zum Morgen", func(): _sleep(), null, bed)
 			var chest: Node3D = house.get_meta("chest")
 			interactions.add(Vector3(0, 0.5, 0), 1.8, "Truhe öffnen", func(): ChestMenu.open(self, "Truhe", GameState.house_chest, func(): pass), null, chest)
+			# Haus-Garage: Pfosten rechts vor der Haustür zum Auswählen/Spawnen eigener Fahrzeuge
+			var half: Vector2 = house.get_meta("half")
+			var gpost := Node3D.new()
+			gpost.name = "HausGaragePfosten"
+			gpost.position = Vector3(half.x + 1.2, 0.0, half.y + 1.2)
+			house.add_child(gpost)
+			var post_m := MeshInstance3D.new()
+			var pm := BoxMesh.new()
+			pm.size = Vector3(0.14, 1.4, 0.14)
+			post_m.mesh = pm
+			post_m.position = Vector3(0, 0.7, 0)
+			post_m.material_override = Toon.solid(Color(0.28, 0.24, 0.20), false)
+			gpost.add_child(post_m)
+			var lbl := Label3D.new()
+			lbl.text = "GARAGE"
+			lbl.font_size = 36
+			lbl.pixel_size = 0.006
+			lbl.position = Vector3(0, 1.55, 0)
+			lbl.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+			gpost.add_child(lbl)
+			var my_pl: int = pl.idx
+			interactions.add(Vector3(0, 1.0, 0), 2.8, "Haus-Garage: Fahrzeug wählen", func(): open_home_garage(my_pl), null, gpost)
+			refresh_home_parked_cars()
 	else:
 		house_nodes.erase(pl.idx)
 		landmarks.plot_sign(pl)
@@ -2312,7 +2519,9 @@ func _process(delta: float) -> void:
 		hud.update_status()
 	hud.set_view(rig.first_person, player.hand.aiming, player.hand.slot, seat != "")
 	if seat == "driver":
-		hud.set_speed(car.speed_kmh(), GameState.truck.fuel, GameState.truck.damage, WorldBuilder.TIER_NAMES[car.surface.tier] + (" (matschig)" if GameState.wetness > 0.4 and car.surface.tier != 1 and car.surface.tier != 2 else ""))
+		var drv_v: Vehicle = seat_truck if is_instance_valid(seat_truck) else car
+		var drv_cap := (drv_v as Truck).tank_capacity() if drv_v is Truck else Truck.TANK
+		hud.set_speed(drv_v.speed_kmh(), GameState.truck.fuel, GameState.truck.damage, WorldBuilder.TIER_NAMES[drv_v.surface.tier] + (" (matschig)" if GameState.wetness > 0.4 and drv_v.surface.tier != 1 and drv_v.surface.tier != 2 else ""), drv_v.top_speed_kmh, drv_cap)
 		if GameState.truck.fuel <= 0.0:
 			hud.set_alert("Tank leer! Reservekanister oder Pannenhilfe (Handy)")
 		elif car.broken:
@@ -2392,12 +2601,13 @@ func send_net_state() -> void:
 		for id in remote_trucks:
 			if remote_trucks[id] == seat_truck:
 				owner_id = id
-	var pos: Vector3 = seat_truck.global_transform * Truck.SEATS.get(seat, Vector3.ZERO) if seat != "" else player.global_position
+	var seat_map_net: Dictionary = ATV.SEATS if seat_truck is ATV else ((seat_truck as Truck).get_seats() if seat_truck is Truck else Truck.SEATS)
+	var pos: Vector3 = seat_truck.global_transform * seat_map_net.get(seat, Vector3.ZERO) if seat != "" else player.global_position
 	Net.pstate.rpc(pos, rig.yaw if rig.first_person else atan2(player.facing.x, player.facing.z), rig.pitch, flags, owner_id, seat)
 	var cargo := []
 	for n in car.cargo:
 		cargo.append(n.species if n is Carcass else str(n.get_meta("kind", "crate")))
-	var look := {paint = GameState.truck.paint, up = GameState.truck.upgrades.keys(), lights = car.lights_on, cargo = cargo, tarp = car.tarp_on}
+	var look := {model = GameState.active_vehicle(), paint = GameState.truck.paint, up = GameState.truck.upgrades.keys(), lights = car.lights_on, cargo = cargo, tarp = car.tarp_on}
 	if trailer:
 		var tcargo := []
 		for n in trailer.cargo:
@@ -2523,6 +2733,7 @@ func on_remote_truck(id: int, xf: Transform3D, vel: Vector3, look: Dictionary) -
 		tr.set_meta("look", key)
 		# fremden Pickup nach dessen Umbauten aussehen lassen (kurz eigene Werte tauschen)
 		var mine: Dictionary = GameState.truck.duplicate(true)
+		GameState.truck.model = str(look.get("model", "l200"))
 		GameState.truck.paint = look.get("paint", 0)
 		GameState.truck.upgrades = {}
 		for u in look.get("up", []):
