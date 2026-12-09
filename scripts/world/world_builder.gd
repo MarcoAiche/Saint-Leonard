@@ -11,7 +11,7 @@ extends Node3D
 @export var baked_path := "res://data/world_baked.scn"
 @export var show_labels := true
 
-const BUILD_VERSION := 26
+const BUILD_VERSION := 27
 const WORLD_SEED := 20261125
 const LAYER_TREES := 1
 const LAYER_ROCKS := 2
@@ -93,6 +93,7 @@ var step := 5.0
 var border := PackedVector2Array()
 
 var _content: Node3D
+var _custom_dirt_roads: Array = []
 var _obstacle_grid := {}
 var _trunk_shapes: Array[CollisionShape3D] = []
 var _rock_shapes: Array[CollisionShape3D] = []
@@ -272,6 +273,25 @@ func _ensure_overlay_colliders() -> void:
 	var created := 0
 	var prop_counts := {}
 	for root in scan_roots:
+		# Manuell im Editor gesetzte Bäume bekommen denselben sauberen Stamm-Collider wie alle Welt-Bäume
+		var rlow := String(root.name).to_lower()
+		if rlow.contains("tree") or rlow.begins_with("pine_") or rlow.begins_with("birch_"):
+			if not _node_has_collision(root, root):
+				var sb := StaticBody3D.new()
+				sb.name = "TreeTrunkCollider"
+				sb.collision_layer = 1
+				sb.collision_mask = 0
+				var cs := CollisionShape3D.new()
+				var cyl := CylinderShape3D.new()
+				cyl.radius = 0.40
+				cyl.height = 4.0
+				cs.shape = cyl
+				cs.position = Vector3(0.0, 2.0, 0.0)
+				sb.add_child(cs)
+				root.add_child(sb)
+				created += 1
+				prop_counts[str(root.name)] = 1
+			continue
 		var stack: Array[Node] = [root]
 		while not stack.is_empty():
 			var n: Node = stack.pop_back()
@@ -377,6 +397,7 @@ func _collect_custom_dirt_roads() -> void:
 			"name": String(path.name),
 			"pts": pts,
 		})
+		_custom_dirt_roads.append({"pts": pts, "half_w": rw * 0.5})
 		added += 1
 		print("  Custom Dirt Road: %s (%d Punkte, Breite %.1f m)" % [path.name, pts.size(), rw])
 	if added > 0:
@@ -1765,6 +1786,9 @@ func _collect_marker_zones(node: Node) -> void:
 func _register_overlay_node(node: Node3D) -> void:
 	if node is Path3D or node.is_in_group("custom_dirt_roads"):
 		return
+	var nlow := String(node.name).to_lower()
+	if nlow.contains("tree") or nlow.begins_with("pine_") or nlow.begins_with("birch_"):
+		return
 	if not node.visible:
 		return
 	var bounds := _compute_global_xz_bounds(node)
@@ -2362,6 +2386,25 @@ func _near_farmland(px: float, pz: float, buf := 1.5) -> bool:
 	return false
 
 
+func _near_custom_dirt_road(x: float, z: float, extra_margin := 2.4) -> bool:
+	if _custom_dirt_roads.is_empty():
+		return false
+	var pt := Vector2(x, z)
+	for cr in _custom_dirt_roads:
+		var pts: Array = cr.pts
+		var lim := float(cr.half_w) + extra_margin
+		var lim_sq := lim * lim
+		for i in range(pts.size() - 1):
+			var a := Vector2(float(pts[i][0]), float(pts[i][1]))
+			var b := Vector2(float(pts[i + 1][0]), float(pts[i + 1][1]))
+			var ab := b - a
+			var len_sq := ab.length_squared()
+			var t := 0.0 if len_sq < 1e-6 else clampf((pt - a).dot(ab) / len_sq, 0.0, 1.0)
+			if pt.distance_squared_to(a + ab * t) <= lim_sq:
+				return true
+	return false
+
+
 func _build_trees() -> void:
 	var group := _group("Baeume")
 	var meshes := _tree_meshes()
@@ -2370,7 +2413,7 @@ func _build_trees() -> void:
 	for k in range(0, t.size(), 4):
 		var x := t[k] * MAP_SCALE
 		var z := t[k + 1] * MAP_SCALE
-		if _near_farmland(x, z, 1.5) or _near_building(x, z, 3.0) or _is_point_excluded(x, z, 1.0):
+		if _near_farmland(x, z, 1.5) or _near_building(x, z, 3.0) or _is_point_excluded(x, z, 1.0) or _near_custom_dirt_road(x, z, 2.4):
 			continue
 		var key := _chunk_key(x, z)
 		if not per_chunk.has(key):

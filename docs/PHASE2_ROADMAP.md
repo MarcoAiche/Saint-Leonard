@@ -76,6 +76,8 @@ Seit dem letzten Rebase (`d325310`) gab es **keine** neuen Commits, PRs oder neu
     - Umgebungs-Audio (Ambience): Dynamisches Crossfading zwischen Wald/Vögeln, Sumpf (Frösche/Grillen) und Dorf (`scripts/audio/sfx.gd`, `scripts/game.gd`).
   - **Offen:**
     - Drop-in `.glb`-Assets (#10, u. a. `caravan_big.glb` bei `(300.3, 1536.3)`). **Asset-Strategie für #10:** Statische Props/Fahrzeuge via Blender (`Scale 1.0`, Pivot am Boden `y = 0`, Low-Poly); animierte Humanoide möglichst über **Mixamo** standardisieren (statt inkompatibler Zufalls-Rigs) oder prozedurale Rigs behalten und nur statische Accessoires tauschen.
+    - **Waffen- & Spezial-Assets (vorgemerkt für später):** **Bazooka** (eigenes `.glb`-Waffenmodell) und **Kanone / Cannon** (eigenes `.glb`-Modell zum Platzieren/Abfeuern — Dateien in `Documents/asset packs/`).
+    - **Casino-Assets (vorgemerkt für später):** Eigene **Roulette-UI**- & **Spielautomaten-UI**-Grafiken sowie ein **3D-Spielautomat-Modell** (`Documents/asset packs/`).
 - **Spur B (Marco):** Einheitliches UI-System (UI/UX-Overhaul #16): Ein konsistentes UI-Design & Framework für Inventar (überarbeitetes Inventar-System), Einkaufen/Shops, Verkauf, Werkbänke/Brennanlage/Abfülltisch, neuer Death-Screen / Game-Over-Overlay und Menüs, plus „Fehler melden“-Knopf (#19) in `scripts/ui/*`.
 - **Akzeptanz (F5):** Wohnwagen & weitere `.glb`-Modelle sitzen sauber im Terrain; Ragdoll reagiert physikalisch; alle Shop-/NPC-/Casino-Menüs im einheitlichen Stil.
 

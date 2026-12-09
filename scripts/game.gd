@@ -36,6 +36,7 @@ var started := false
 var waypoint := Vector2.INF
 
 var placed_nodes := {}  # uid -> Node3D
+var _permanent_stills := {}  # neg. uid -> {node: Node3D, entry: Dictionary}
 var house_nodes := {}  # Bauplatz -> Node3D
 var remote_players := {}  # peer id -> RemotePlayer
 var remote_trucks := {}  # peer id -> Truck
@@ -229,6 +230,11 @@ func _return_to_menu() -> void:
 			interactions.remove_node(pn)
 			pn.queue_free()
 	placed_nodes.clear()
+	for uid in _permanent_stills.keys():
+		var ps: Node3D = _permanent_stills[uid].get("node")
+		if is_instance_valid(ps):
+			interactions.remove_node(ps)
+	_permanent_stills.clear()
 	if spawner:
 		spawner.animals.clear()
 		spawner.legend_wanted = false
@@ -622,6 +628,7 @@ func _start_game() -> void:
 Dein Fortschritt ist bis zur letzten Sicherung auf dem Server gespeichert." % reason, [["Zum Hauptmenü", _return_to_menu]]))
 	hud.set_minimap(GameState.minimap_on)
 	_sync_world()
+	_setup_permanent_stills()
 	for d in GameState.dead_animals:
 		if typeof(d) == TYPE_DICTIONARY:
 			Animal.spawn_saved_carcass(spawner, world, d)
@@ -1322,6 +1329,34 @@ func truck_has_game_near(p: Vector3, r: float) -> bool:
 	return false
 
 
+func _tick_permanent_stills(delta: float) -> void:
+	if _permanent_stills.is_empty():
+		return
+	for ps in _permanent_stills.values():
+		var entry: Dictionary = ps.get("entry", {})
+		var d: Dictionary = entry.get("data", {})
+		var left := int(d.get("batches_left", 0))
+		if left <= 0:
+			continue
+		var dur := maxf(1.0, float(d.get("batch_duration", 45.0)))
+		var elapsed := float(d.get("batch_elapsed", 0.0)) + delta
+		while elapsed >= dur and left > 0:
+			elapsed -= dur
+			left -= 1
+			d["batches_left"] = left
+			d["ready_kegs"] = int(d.get("ready_kegs", 0)) + 1
+			if left <= 0:
+				d["mash"] = ""
+				elapsed = 0.0
+				refresh_placed(entry)
+				if hud:
+					hud.toast("Popcorn Sutton Brennerei fertig! (%d× 10-l-Bottich bereit)" % int(d["ready_kegs"]), 4.0)
+			else:
+				if hud:
+					hud.toast("Popcorn Sutton Brennerei: 10-l-Bottich fertig (%d bereit, %d laufen noch)" % [int(d["ready_kegs"]), left], 3.0)
+		d["batch_elapsed"] = elapsed
+
+
 func _process_butcher_dropzones(dt: float) -> void:
 	if landmarks == null or landmarks.butcher_zones.is_empty():
 		return
@@ -1957,13 +1992,50 @@ func pick_up_placed(entry: Dictionary) -> void:
 
 func placed_changed(entry: Dictionary) -> void:
 	refresh_placed(entry)
-	Net.update_placed(entry)
+	if not entry.get("permanent", false):
+		Net.update_placed(entry)
 
 
 func refresh_placed(entry: Dictionary) -> void:
-	var n: Node3D = placed_nodes.get(int(entry.uid))
+	var uid := int(entry.uid)
+	var n: Node3D = placed_nodes.get(uid)
+	if n == null and _permanent_stills.has(uid):
+		n = _permanent_stills[uid].get("node") as Node3D
 	if is_instance_valid(n) and entry.type == "still":
 		_update_still_visual(n, entry)
+
+
+func _setup_permanent_stills() -> void:
+	var idx := 0
+	for node in get_tree().get_nodes_in_group("permanent_still"):
+		if not (node is Node3D) or not is_instance_valid(node):
+			continue
+		var n := node as Node3D
+		var uid := -1000 - idx
+		idx += 1
+		var p := n.global_position
+		var entry := {
+			uid = uid,
+			type = "still",
+			permanent = true,
+			owner = "",
+			pos = [p.x, p.y, p.z],
+			rot = n.rotation.y,
+			data = {
+				has_pot = true,
+				has_condenser = true,
+				mash = "",
+				batches_left = 0,
+				batch_elapsed = 0.0,
+				batch_duration = 45.0,
+				ready_kegs = 0,
+				max_kegs = 5,
+			},
+		}
+		_permanent_stills[uid] = {node = n, entry = entry}
+		_update_still_visual(n, entry)
+		var prompt_lbl := str(n.get("label")) if n.get("label") else "Brennkessel"
+		interactions.add(Vector3(0, 1.2, 0.4), 4.5, prompt_lbl, func(): Menus.still(self, entry), null, n)
 
 
 ## Aufgestellte Dinge und Häuser mit GameState abgleichen
@@ -2171,8 +2243,12 @@ func _trailcam_check(cam: Node3D, seen: Dictionary) -> void:
 
 
 func still_explode(entry: Dictionary) -> void:
+	if entry.get("permanent", false):
+		return
 	var uid := int(entry.uid)
 	var n: Node3D = placed_nodes.get(uid)
+	if n == null and _permanent_stills.has(uid):
+		n = _permanent_stills[uid].get("node") as Node3D
 	var pos := Vector3(entry.pos[0], entry.pos[1], entry.pos[2])
 	Net.fx("boom", pos)
 	var boom := Node3D.new()
@@ -2218,6 +2294,11 @@ func still_explode(entry: Dictionary) -> void:
 		player.model.soot(90.0)
 		player.knockdown(2.5, "Rußgesicht!")
 	_apply_radial_blast(pos, 12.0, 280.0, false)
+	if entry.get("permanent", false):
+		entry.data["mash"] = ""
+		entry.data["ready_at"] = 0.0
+		refresh_placed(entry)
+		return
 	if is_instance_valid(n):
 		interactions.remove_node(n)
 	Net.request_remove(uid)
@@ -2509,6 +2590,7 @@ func _process(delta: float) -> void:
 	if _dropzone_t >= 0.2:
 		_process_butcher_dropzones(_dropzone_t)
 		_dropzone_t = 0.0
+	_tick_permanent_stills(delta)
 	_safety_t -= delta
 	var run_safety := _safety_t <= 0.0
 	if run_safety:

@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/permanent_still.gd" id="1_still"]
+
+[node name="PermanentStill" type="Node3D" groups=["permanent_still"]]
+script = ExtResource("1_still")

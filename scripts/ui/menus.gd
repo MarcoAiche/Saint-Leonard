@@ -299,6 +299,9 @@ static func _inv_action(game: Node, view: InventoryView, id: String, what: Strin
 # ------------------------------------------------------------------ Brennkessel
 
 static func still(game: Node, entry: Dictionary) -> void:
+	if entry.get("permanent", false):
+		_permanent_still_menu(game, entry)
+		return
 	var hud: Hud = game.hud
 	var body := window(hud, "Brennkessel", 560)
 	var d: Dictionary = entry.data
@@ -415,6 +418,96 @@ static func still(game: Node, entry: Dictionary) -> void:
 			d.progress = 0.0
 			game.placed_changed(entry)
 			reopen.call())
+
+
+static func _permanent_still_menu(game: Node, entry: Dictionary) -> void:
+	var hud: Hud = game.hud
+	var body := window(hud, "Popcorn Sutton Brennerei (50 l · Vollautomatik)", 600)
+	var d: Dictionary = entry.data
+	var reopen := func(): _permanent_still_menu(game, entry)
+	var cap := int(d.get("max_kegs", 5))
+	var dur := maxf(1.0, float(d.get("batch_duration", 45.0)))
+	var left := int(d.get("batches_left", 0))
+	var ready_kegs := int(d.get("ready_kegs", 0))
+
+	var tap_kegs := func(amount: int):
+		var tapped := 0
+		var loaded := 0
+		for _i in amount:
+			if int(d.get("ready_kegs", 0)) <= 0 or not GameState.take("empty_keg"):
+				break
+			GameState.give("moonshine_keg", 1)
+			GameState.stats.bottles += 10
+			d["ready_kegs"] = int(d["ready_kegs"]) - 1
+			game.missions.event("brewed", {bottles = 10})
+			tapped += 1
+			if game.car and is_instance_valid(game.car) and game.car.global_position.distance_to(game.player.global_position) <= 8.0 and game.car.has_space():
+				var keg := Placeables.model("moonshine_keg")
+				keg.set_meta("kind", "moonshine_keg")
+				game.car.load_cargo(keg)
+				loaded += 1
+		if tapped > 0:
+			game.placed_changed(entry)
+			if loaded > 0:
+				hud.toast("%d× 10-l-Bottich abgefüllt (%d auf den Pickup geladen)!" % [tapped, loaded], 3.5)
+			else:
+				hud.toast("%d× 10-l-Moonshine-Bottich abgefüllt!" % tapped, 3.0)
+		reopen.call()
+
+	if ready_kegs > 0:
+		var empty_kegs := GameState.count("empty_keg")
+		text(body, "Abfüllbereit: %d× 10-l-Bottich (%d l)  |  Leere 10-l-Bottiche: %d" % [ready_kegs, ready_kegs * 10, empty_kegs], 17)
+		row(body, "1× 10-l-Moonshine-Bottich abfüllen (benötigt 1× Leerer 10-l-Bottich)", "1× 10-l-Bottich", func():
+			tap_kegs.call(1), empty_kegs >= 1)
+		if ready_kegs > 1:
+			var max_tap := mini(ready_kegs, empty_kegs)
+			row(body, "Alle verfügbaren abfüllen (%d× 10-l-Bottich)" % maxi(1, max_tap), "Alle (%d)" % maxi(1, max_tap), func():
+				tap_kegs.call(max_tap), max_tap >= 1)
+
+	if left > 0:
+		text(body, "Vollautomatik läuft stabil bei 85 °C (explosionssicher — du kannst das Menü schließen und weiterlaufen).\nAlle %d Sek. wird 1× 10-l-Bottich fertig." % int(dur))
+		var status_l := text(body, "", 18)
+		status_l.add_theme_color_override("font_color", Color(0.1, 0.55, 0.15))
+		var prog := ProgressBar.new()
+		prog.max_value = 100.0
+		prog.show_percentage = false
+		prog.custom_minimum_size.y = 22
+		body.add_child(prog)
+		var timer := Timer.new()
+		timer.wait_time = 0.25
+		timer.autostart = true
+		body.add_child(timer)
+		var last_ready := [ready_kegs]
+		var last_left := [left]
+		var update_ui := func():
+			var cur_left := int(d.get("batches_left", 0))
+			var cur_ready := int(d.get("ready_kegs", 0))
+			if cur_ready != last_ready[0] or cur_left != last_left[0]:
+				timer.stop()
+				reopen.call()
+				return
+			var el := clampf(float(d.get("batch_elapsed", 0.0)), 0.0, dur)
+			var rem := int(ceil(dur - el))
+			status_l.text = "85 °C · Nächster 10-l-Bottich in %d s  (noch %d× 10 l im Kessel)" % [rem, cur_left]
+			prog.value = (el / dur) * 100.0
+		update_ui.call()
+		timer.timeout.connect(update_ui)
+		return
+
+	if ready_kegs == 0:
+		var mash_cnt := GameState.count("mash")
+		var wood_cnt := GameState.count("firewood")
+		text(body, "Große Steinofen-Brennerei (%d× Volumen, vollautomatisch, explosionssicher).\nAlle %d Sek. wird 1× 10-l-Bottich fertig (insgesamt %d× 10 l = %d Liter)." % [cap, int(dur), cap, cap * 10])
+		text(body, "Dein Vorrat: Maische %d / %d  |  Brennholz %d / %d" % [mash_cnt, cap, wood_cnt, cap])
+		row(body, "Vollautomatik-Brand starten (%d× Maische + %d× Brennholz → %d× 10 l)" % [cap, cap, cap], "Automatik starten", func():
+			if GameState.count("mash") >= cap and GameState.count("firewood") >= cap:
+				if GameState.take("mash", cap) and GameState.take("firewood", cap):
+					d["mash"] = "mash"
+					d["batches_left"] = cap
+					d["batch_elapsed"] = 0.0
+					d["ready_kegs"] = 0
+					game.placed_changed(entry)
+			reopen.call(), mash_cnt >= cap and wood_cnt >= cap)
 
 
 static func bottling_table(game: Node, entry: Dictionary) -> void:

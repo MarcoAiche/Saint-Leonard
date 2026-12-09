@@ -14,11 +14,18 @@
 [ext_resource type="Script" uid="uid://b6x48v1hq2vw4" path="res://scripts/world/gasthaus.gd" id="12_gasthaus"]
 [ext_resource type="Script" uid="uid://dt3qcvqdrjiu2" path="res://scripts/world/fire_hall.gd" id="13_firehall"]
 [ext_resource type="PackedScene" uid="uid://c2p1oy2uvqhry" path="res://assets/models/buildings/Caravan by Poly by Google - aiDmjN8uOmA.glb" id="14_dp3eg"]
-[ext_resource type="PackedScene" uid="uid://bh7yk0a5kogc0" path="res://assets/models/props/Still life by Anonymous - 5rC8hxCXC9u.glb" id="15_0ld40"]
 [ext_resource type="PackedScene" uid="uid://676sla33b5q4" path="res://assets/models/props/Camp fire by Poly by Google - ceW6BDy5SAu.glb" id="16_gqmmt"]
 [ext_resource type="PackedScene" uid="uid://coq6hpd3ia2cg" path="res://assets/models/props/Camping Stuff by Don Carson - 3GSiSGRuyfT.glb" id="17_yc10j"]
 [ext_resource type="PackedScene" uid="uid://b6tewcd1pkaah" path="res://assets/models/props/Bar Table by Nick Slough - 5sbtN1v3sac.glb" id="18_jscy8"]
 [ext_resource type="PackedScene" uid="uid://dhir6qw4xndvp" path="res://assets/models/characters/friend_stone_island.glb" id="19_0ld40"]
+[ext_resource type="PackedScene" path="res://scenes/props/permanent_still.tscn" id="19_gqmmt"]
+[ext_resource type="PackedScene" uid="uid://ddvicka06said" path="res://assets/packs/nature_megakit/CommonTree_1.gltf" id="20_2wyq8"]
+[ext_resource type="PackedScene" uid="uid://b3jds0gnbepww" path="res://assets/packs/nature_megakit/CommonTree_2.gltf" id="21_vxglm"]
+[ext_resource type="PackedScene" uid="uid://6sst02h5nxbi" path="res://assets/packs/nature_megakit/CommonTree_3.gltf" id="22_2f3dj"]
+[ext_resource type="PackedScene" uid="uid://b0q711cb4yw31" path="res://assets/packs/nature_megakit/CommonTree_4.gltf" id="23_yq6so"]
+[ext_resource type="PackedScene" uid="uid://cxux0leo6rmqf" path="res://assets/packs/nature_megakit/CommonTree_5.gltf" id="24_fv21b"]
+[ext_resource type="PackedScene" uid="uid://cysgu2m36g68h" path="res://assets/packs/nature_megakit/DeadTree_1.gltf" id="25_tel4y"]
+[ext_resource type="PackedScene" uid="uid://bcsvddh3s7eys" path="res://assets/packs/nature_megakit/DeadTree_5.gltf" id="26_qkpxi"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.231373, 0.556863, 0.952941, 1)
@@ -195,9 +202,6 @@ curve = SubResource("Curve3D_dp3eg")
 [node name="Caravan by Poly by Google - aiDmjN8uOmA" parent="." unique_id=1139742872 instance=ExtResource("14_dp3eg")]
 transform = Transform3D(-0.20575362, 0.006225367, -0.011808133, 0.006188954, 0.20609163, 0.00081270357, 0.01182725, 0.00045656186, -0.20584615, 292.19104, 102.88332, 1558.711)
 
-[node name="Still life by Anonymous - 5rC8hxCXC9u" parent="." unique_id=1415147874 instance=ExtResource("15_0ld40")]
-transform = Transform3D(-5.1347322, 0, -3.0139802, 0, 5.9539523, 0, 3.0139802, 0, -5.1347322, 282.11282, 107.110016, 1549.1151)
-
 [node name="Camp fire by Poly by Google - ceW6BDy5SAu" parent="." unique_id=1029600250 instance=ExtResource("16_gqmmt")]
 transform = Transform3D(0.0026505115, 0, -0.018801939, 0, 0.018987844, 0, 0.018801939, 0, 0.0026505115, 291.26007, 101.854546, 1537.1421)
 
@@ -209,6 +213,30 @@ transform = Transform3D(2.56309, 0, 0, 0, 2.547313, 0.2839494, 0, -0.2839494, 2.
 
 [node name="friend_stone_island" parent="." unique_id=214969598 instance=ExtResource("19_0ld40")]
 transform = Transform3D(-1.0886195, 0, 1.038834, 0, 1.5047487, 0, -1.038834, 0, -1.0886195, -285.52737, 910.51447, 4405.172)
+
+[node name="PermanentStill" parent="." unique_id=89846367 instance=ExtResource("19_gqmmt")]
+transform = Transform3D(0.98112154, 0, -0.19339234, 0, 1, 0, 0.19339234, 0, 0.98112154, 289.06567, 101.83259, 1524.9562)
+
+[node name="CommonTree_12" parent="." unique_id=230260499 instance=ExtResource("20_2wyq8")]
+transform = Transform3D(0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866025, 278.0, 101.35, 1506.5)
+
+[node name="CommonTree_22" parent="." unique_id=1143555388 instance=ExtResource("21_vxglm")]
+transform = Transform3D(0.5, 0, -0.866025, 0, 1, 0, 0.866025, 0, 0.5, 274.5, 101.70, 1513.5)
+
+[node name="CommonTree_32" parent="." unique_id=1446478875 instance=ExtResource("22_2f3dj")]
+transform = Transform3D(-0.707107, 0, 0.707107, 0, 1, 0, -0.707107, 0, -0.707107, 283.5, 101.65, 1511.5)
+
+[node name="CommonTree_42" parent="." unique_id=1678027577 instance=ExtResource("23_yq6so")]
+transform = Transform3D(0.965926, 0, -0.258819, 0, 1, 0, 0.258819, 0, 0.965926, 288.5, 101.75, 1516.8)
+
+[node name="CommonTree_52" parent="." unique_id=519762065 instance=ExtResource("24_fv21b")]
+transform = Transform3D(-0.258819, 0, -0.965926, 0, 1, 0, 0.965926, 0, -0.258819, 298.8, 101.20, 1518.2)
+
+[node name="DeadTree_12" parent="." unique_id=1295128333 instance=ExtResource("25_tel4y")]
+transform = Transform3D(-0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, -0.866025, 302.5, 100.85, 1512.0)
+
+[node name="DeadTree_52" parent="." unique_id=2135263760 instance=ExtResource("26_qkpxi")]
+transform = Transform3D(0.707107, 0, 0.707107, 0, 1, 0, -0.707107, 0, 0.707107, 293.8, 101.65, 1515.5)
 
 [editable path="WorldOverlays/MapMarkers"]
 [editable path="WorldOverlays/StLeonhardProps"]
