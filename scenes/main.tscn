@@ -218,10 +218,10 @@ transform = Transform3D(-1.0886195, 0, 1.038834, 0, 1.5047487, 0, -1.038834, 0, 
 transform = Transform3D(0.98112154, 0, -0.19339234, 0, 1, 0, 0.19339234, 0, 0.98112154, 289.06567, 101.83259, 1524.9562)
 
 [node name="CommonTree_12" parent="." unique_id=230260499 instance=ExtResource("20_2wyq8")]
-transform = Transform3D(0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866025, 278.0, 101.35, 1506.5)
+transform = Transform3D(0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866025, 278, 101.35, 1506.5)
 
 [node name="CommonTree_22" parent="." unique_id=1143555388 instance=ExtResource("21_vxglm")]
-transform = Transform3D(0.5, 0, -0.866025, 0, 1, 0, 0.866025, 0, 0.5, 274.5, 101.70, 1513.5)
+transform = Transform3D(0.5, 0, -0.866025, 0, 1, 0, 0.866025, 0, 0.5, 274.5, 101.7, 1513.5)
 
 [node name="CommonTree_32" parent="." unique_id=1446478875 instance=ExtResource("22_2f3dj")]
 transform = Transform3D(-0.707107, 0, 0.707107, 0, 1, 0, -0.707107, 0, -0.707107, 283.5, 101.65, 1511.5)
@@ -230,10 +230,10 @@ transform = Transform3D(-0.707107, 0, 0.707107, 0, 1, 0, -0.707107, 0, -0.707107
 transform = Transform3D(0.965926, 0, -0.258819, 0, 1, 0, 0.258819, 0, 0.965926, 288.5, 101.75, 1516.8)
 
 [node name="CommonTree_52" parent="." unique_id=519762065 instance=ExtResource("24_fv21b")]
-transform = Transform3D(-0.258819, 0, -0.965926, 0, 1, 0, 0.965926, 0, -0.258819, 298.8, 101.20, 1518.2)
+transform = Transform3D(-0.258819, 0, -0.965926, 0, 1, 0, 0.965926, 0, -0.258819, 298.8, 101.2, 1518.2)
 
 [node name="DeadTree_12" parent="." unique_id=1295128333 instance=ExtResource("25_tel4y")]
-transform = Transform3D(-0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, -0.866025, 302.5, 100.85, 1512.0)
+transform = Transform3D(-0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, -0.866025, 302.5, 100.85, 1512)
 
 [node name="DeadTree_52" parent="." unique_id=2135263760 instance=ExtResource("26_qkpxi")]
 transform = Transform3D(0.707107, 0, 0.707107, 0, 1, 0, -0.707107, 0, 0.707107, 293.8, 101.65, 1515.5)
