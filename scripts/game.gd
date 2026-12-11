@@ -671,6 +671,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		_placing_input(event)
 		return
 	if _aiming_cannon != null:
+		if event.is_action_pressed("interact"):
+			get_viewport().set_input_as_handled()
+			_stop_cannon_aim()
+			return
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_G:
+			get_viewport().set_input_as_handled()
+			var e_copy := _aiming_cannon_entry
+			_stop_cannon_aim()
+			if not e_copy.is_empty():
+				pick_up_placed(e_copy)
+			return
 		if event is InputEventMouseButton and event.pressed:
 			get_viewport().set_input_as_handled()
 			if player and player.hand and player.hand.has_method("lock_shoot"):
@@ -2119,13 +2130,7 @@ func _spawn_placed(e: Dictionary) -> Node3D:
 			interactions.add(Vector3(0, 1, 0), 2.0, "Wildkamera abbauen", func(): pick_up_placed(entry), null, n)
 		"cannon":
 			n.rotation.x = float(e.get("data", {}).get("pitch", 0.0))
-			interactions.add(Vector3(0, 0.6, -0.7), 2.8, "Kanone abfeuern", func(): _fire_cannon(n), null, n)
-			interactions.add(Vector3(0, 0.9, -0.7), 2.8, func() -> String: return "Zielen beenden" if _aiming_cannon == n else "Kanone zielen", func(): _toggle_cannon_aim(n, entry), null, n)
-			if e.owner == GameState.player_name or str(e.get("owner", "")) == "":
-				interactions.add(Vector3(0, 1.2, -0.7), 2.8, "Kanone abbauen", func():
-					if _aiming_cannon == n:
-						_stop_cannon_aim()
-					pick_up_placed(entry), null, n)
+			interactions.add(Vector3(0, 0.6, 0.0), 3.2, func() -> String: return "Kanone verlassen" if _aiming_cannon == n else "Kanone bedienen", func(): _toggle_cannon_aim(n, entry), null, n)
 		"frame", "frame_big":
 			_show_photo(n, e)
 	if Items.info(e.type).kind == "furniture" and e.owner == GameState.player_name:
@@ -2403,7 +2408,7 @@ func _toggle_cannon_aim(n: Node3D, entry: Dictionary) -> void:
 	_aiming_cannon_entry = entry
 	if player and player.hand and player.hand.has_method("lock_shoot"):
 		player.hand.lock_shoot(0.25)
-	hud.toast("Kanone zielen: [LMB] Feuer | [F]/[RMB] Beenden", 2.5)
+	hud.toast("Kanone bedienen: [LMB] Feuer | [G] Abbauen | [F]/[RMB] Beenden", 2.8)
 
 
 func _stop_cannon_aim() -> void:
@@ -2714,7 +2719,7 @@ func _process(delta: float) -> void:
 		else:
 			_aiming_cannon.rotation.y = rig.yaw + PI
 			_aiming_cannon.rotation.x = clampf(-rig.pitch, -0.45, 0.35)
-			hud.set_prompt("Kanone zielen: [LMB] Abfeuern  |  [F] / [RMB] Beenden")
+			hud.set_prompt("Kanone bedienen: [LMB] Abfeuern  |  [G] Abbauen  |  [F] / [RMB] Verlassen")
 	else:
 		hud.set_prompt(_update_interaction() if player.passed_out <= 0.0 else "")
 	_update_cannon_lasers()
