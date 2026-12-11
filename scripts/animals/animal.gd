@@ -48,6 +48,7 @@ var _timer := 0.0
 var _think := 0.0
 var _attack_cd := 0.0
 var _charge_sfx_t := 0.0
+var _charge_windup := 0.0
 var _far_t := 0.0
 var _far_sleeping := false
 var _model: Node3D
@@ -313,7 +314,7 @@ func _startle(pos: Vector3, who: Node3D) -> void:
 	_threat_pos = pos
 	_threat = who
 	var cp := _closest_player()
-	var max_aggro := 50.0 if species == "boar" else (45.0 if species == "bear" else 28.0)
+	var max_aggro := 15.0 if species in ["boar", "bear"] else 28.0
 	var player_near := cp != null and cp.global_position.distance_to(global_position) < max_aggro
 	if info.aggressive and player_near:
 		_enter_charge(cp, pos, 14.0)
@@ -329,7 +330,12 @@ func _enter_charge(threat_node: Node3D, threat_pos_v: Vector3, dur := 14.0) -> v
 	_threat = threat_node
 	_threat_pos = threat_pos_v
 	_timer = dur
-	if species == "boar" and not was_charging:
+	if not was_charging and species in ["boar", "bear"]:
+		_charge_windup = 1.35
+		_call.play()
+		if species == "boar":
+			_play_boar_charge_sfx()
+	elif species == "boar" and not was_charging:
 		_play_boar_charge_sfx()
 
 
@@ -466,29 +472,35 @@ func _physics_process(delta: float) -> void:
 			away.y = 0
 			goal = global_position + away.normalized() * 10.0
 		State.CHARGE:
-			speed = info.run * 1.05
-			if is_instance_valid(_threat):
-				goal = _threat.global_position
-				var d := goal.distance_to(global_position)
-				if d < 2.2 and _attack_cd <= 0.0:
-					_attack_cd = 1.4
-					_call.play()
-					if _threat.has_method("take_hit"):
-						_threat.take_hit(info.damage, global_position)
-					elif _threat is Player:
-						var pl := _threat as Player
-						GameState.damage(info.damage)
-						var push := (pl.global_position - global_position)
-						push.y = 0.0
-						push = push.normalized() if push.length() > 0.01 else global_basis.z
-						if species == "bigfoot":
-							pl.knockdown(2.8, "Bigfoot wirft dich!", Vector3(push.x * 9.0, 18.0, push.z * 9.0))
-						elif species == "boar":
-							pl.knockdown(1.6, "Vom Wildschwein umgerannt!", Vector3(push.x * 7.5, 3.2, push.z * 7.5))
-						elif species == "bear" or _rng.randf() < 0.5:
-							pl.knockdown(1.6, "Umgerannt!", Vector3(push.x * 5.0, 2.5, push.z * 5.0))
-				if d < 1.6:
-					speed = 0.0
+			if _charge_windup > 0.0:
+				_charge_windup -= delta
+				speed = 0.0
+				if is_instance_valid(_threat):
+					goal = _threat.global_position
+			else:
+				speed = info.run * (0.92 if species in ["boar", "bear"] else 1.05)
+				if is_instance_valid(_threat):
+					goal = _threat.global_position
+					var d := goal.distance_to(global_position)
+					if d < 2.2 and _attack_cd <= 0.0:
+						_attack_cd = 2.8 if species in ["boar", "bear"] else 1.4
+						_call.play()
+						if _threat.has_method("take_hit"):
+							_threat.take_hit(info.damage, global_position)
+						elif _threat is Player:
+							var pl := _threat as Player
+							GameState.damage(info.damage)
+							var push := (pl.global_position - global_position)
+							push.y = 0.0
+							push = push.normalized() if push.length() > 0.01 else global_basis.z
+							if species == "bigfoot":
+								pl.knockdown(2.8, "Bigfoot wirft dich!", Vector3(push.x * 9.0, 18.0, push.z * 9.0))
+							elif species == "boar":
+								pl.knockdown(1.6, "Vom Wildschwein umgerannt!", Vector3(push.x * 7.5, 3.2, push.z * 7.5))
+							elif species == "bear" or _rng.randf() < 0.5:
+								pl.knockdown(1.6, "Umgerannt!", Vector3(push.x * 5.0, 2.5, push.z * 5.0))
+					if d < 1.6:
+						speed = 0.0
 	var dir := goal - global_position
 	dir.y = 0
 	# Grenze und Wasser meiden
@@ -552,7 +564,7 @@ func _think_step() -> void:
 				state = State.WANDER
 				_pick_wander()
 		State.CHARGE:
-			if species == "boar" and (not is_instance_valid(_threat) or not _threat.visible or _threat.global_position.distance_to(global_position) > 60.0):
+			if species in ["boar", "bear"] and (not is_instance_valid(_threat) or not _threat.visible or _threat.global_position.distance_to(global_position) > 28.0):
 				state = State.GRAZE
 				_threat = null
 				_timer = _rng.randf_range(3.0, 8.0)
@@ -632,7 +644,7 @@ func hit(dmg: float, point: Vector3, dir: Vector3, shooter: Node3D = null) -> vo
 		_bleed += maxf(dmg * mult * 0.12, 4.0)
 		var target_t := shooter if is_instance_valid(shooter) else _closest_player()
 		var t_dist := target_t.global_position.distance_to(global_position) if is_instance_valid(target_t) else INF
-		if info.get("aggressive", false) and (species != "boar" or t_dist < 50.0):
+		if info.get("aggressive", false) and (not species in ["boar", "bear"] or t_dist < 15.0):
 			_enter_charge(target_t, point - dir * 30.0, 16.0)
 		else:
 			_startle(point - dir * 30.0, shooter)

@@ -32,7 +32,7 @@ func _targets() -> Dictionary:
 		boar = 5 if GameState.is_night() else 4,
 		fox = 4,
 		rabbit = 6,
-		bear = 2,
+		bear = 1,
 		bigfoot = 1,
 		legend = 1 if legend_wanted else 0,
 	}
@@ -113,7 +113,9 @@ func _ok(sp: String, p: Vector2) -> bool:
 			return kind in ["forest", "scrub"] or world.is_swamp(p)
 		"rabbit":
 			return kind in ["meadow", "farmland", "grass", "scrub"]
-		"bear", "bigfoot", "legend":
+		"bear":
+			return kind == "forest" and landmarks.in_mountains(p) and world.height_at(p.x, p.y) > 95.0 and world.road_info(p, 45.0).tier == 0
+		"bigfoot", "legend":
 			return (kind == "forest" or kind == "scrub") and landmarks.in_mountains(p)
 		_:
 			return kind in ["forest", "meadow", "farmland", "scrub", "grass"]
