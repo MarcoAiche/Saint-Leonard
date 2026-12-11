@@ -22,7 +22,7 @@ const SPECIES := {
 		body = Color(0.16, 0.16, 0.16), belly = Color(0.92, 0.92, 0.92), loot = {meat = 3}, male_loot = {}},
 	bear = {name = "Braunbär", hp = 420.0, walk = 1.4, run = 10.5, sight = 60.0, hear = 0.9, size = 1.5, aggressive = true, damage = 45.0,
 		body = Color(0.431, 0.259, 0.125), belly = Color(0.49, 0.32, 0.19), loot = {meat = 5, hide = 2}, male_loot = {}},
-	bigfoot = {name = "Bigfoot", hp = 850.0, walk = 2.4, run = 12.5, sight = 65.0, hear = 1.1, size = 2.2, aggressive = true, damage = 35.0,
+	bigfoot = {name = "Bigfoot", hp = 1600.0, walk = 2.4, run = 16.5, sight = 65.0, hear = 1.1, size = 2.2, aggressive = false, damage = 40.0,
 		body = Color(0.431, 0.259, 0.125), belly = Color(0.847, 0.729, 0.573), loot = {meat = 6, hide = 3}, male_loot = {}},
 	fox = {name = "Fuchs", hp = 40.0, walk = 1.8, run = 13.5, sight = 65.0, hear = 1.2, size = 0.7, aggressive = false,
 		body = Color(0.75, 0.32, 0.12), belly = Color(0.92, 0.88, 0.82), loot = {meat = 1, hide = 1}, male_loot = {}},
@@ -638,13 +638,11 @@ func hit(dmg: float, point: Vector3, dir: Vector3, shooter: Node3D = null) -> vo
 	if hp <= 0.0:
 		die(dir)
 	else:
-		if species == "rabbit":
-			_transform_to_mutant(shooter)
 		# angeschossen: verliert Blut und bricht nach einiger Zeit zusammen
 		_bleed += maxf(dmg * mult * 0.12, 4.0)
 		var target_t := shooter if is_instance_valid(shooter) else _closest_player()
 		var t_dist := target_t.global_position.distance_to(global_position) if is_instance_valid(target_t) else INF
-		if info.get("aggressive", false) and (not species in ["boar", "bear"] or t_dist < 15.0):
+		if (info.get("aggressive", false) and (not species in ["boar", "bear"] or t_dist < 15.0)) or species == "bigfoot":
 			_enter_charge(target_t, point - dir * 30.0, 16.0)
 		else:
 			_startle(point - dir * 30.0, shooter)
@@ -798,10 +796,8 @@ func hit_by_vehicle(impact_kmh: float, dir: Vector3, veh: Node3D = null) -> void
 		_last_die_impulse = clampf(impact_kmh / 3.6 * 0.45, 3.5, 16.0)
 		die(d, impact_kmh >= 40.0)
 	else:
-		if species == "rabbit":
-			_transform_to_mutant(veh)
 		_bleed += maxf(dmg * 0.1, 3.0)
-		if info.get("aggressive", false):
+		if info.get("aggressive", false) or species == "bigfoot":
 			_enter_charge(veh if is_instance_valid(veh) else _closest_player(), global_position - d * 20.0, 16.0)
 		else:
 			_startle(global_position - d * 25.0, veh)

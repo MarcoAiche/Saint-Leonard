@@ -458,10 +458,20 @@ static func siren() -> AudioStreamWAV:
 
 
 ## Tiergeräusche: Reh (Schrecken / Bellen), Wildschwein (Grunzen), Bär (Brüllen)
-static func animal_call(kind: String) -> AudioStreamWAV:
+static func animal_call(kind: String) -> AudioStream:
 	var key := "call_" + kind
 	if _cache.has(key):
 		return _cache[key]
+	var ogg_map := {
+		bear = "res://assets/audio/animals/bear_roar_01.ogg",
+		boar = "res://assets/audio/animals/pig_oink_01.ogg",
+		bigfoot = "res://assets/audio/animals/monster_attack_01.ogg",
+	}
+	if ogg_map.has(kind) and ResourceLoader.exists(str(ogg_map[kind])):
+		var stream := load(str(ogg_map[kind])) as AudioStream
+		if stream != null:
+			_cache[key] = stream
+			return stream
 	var dur := {deer = 0.5, boar = 0.7, bear = 1.4, rabbit = 0.2}.get(kind, 0.5) as float
 	var n := int(RATE * dur)
 	var s := PackedFloat32Array()
@@ -493,10 +503,16 @@ static func animal_call(kind: String) -> AudioStreamWAV:
 
 
 ## Aggressives Wildschwein-Warngrunzen/-schnauben beim Angriff (State.CHARGE)
-static func boar_charge() -> AudioStreamWAV:
+static func boar_charge() -> AudioStream:
 	var key := "boar_charge"
 	if _cache.has(key):
 		return _cache[key]
+	var ogg_path := "res://assets/audio/animals/orc_grunt_01.ogg"
+	if ResourceLoader.exists(ogg_path):
+		var stream := load(ogg_path) as AudioStream
+		if stream != null:
+			_cache[key] = stream
+			return stream
 	var dur := 0.85
 	var n := int(RATE * dur)
 	var s := PackedFloat32Array()

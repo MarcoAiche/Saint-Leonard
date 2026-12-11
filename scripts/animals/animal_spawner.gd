@@ -75,6 +75,8 @@ func _min_dist(p: Vector3) -> float:
 
 
 func _try_spawn(sp: String) -> bool:
+	if sp == "bigfoot" and _rng.randf() > 0.25:
+		return false
 	var valid := players.filter(func(p): return is_instance_valid(p))
 	if valid.is_empty():
 		return false
@@ -115,7 +117,9 @@ func _ok(sp: String, p: Vector2) -> bool:
 			return kind in ["meadow", "farmland", "grass", "scrub"]
 		"bear":
 			return kind == "forest" and landmarks.in_mountains(p) and world.height_at(p.x, p.y) > 95.0 and world.road_info(p, 45.0).tier == 0
-		"bigfoot", "legend":
+		"bigfoot":
+			return kind == "forest" and landmarks.in_mountains(p) and world.height_at(p.x, p.y) > 130.0 and world.road_info(p, 70.0).tier == 0
+		"legend":
 			return (kind == "forest" or kind == "scrub") and landmarks.in_mountains(p)
 		_:
 			return kind in ["forest", "meadow", "farmland", "scrub", "grass"]
