@@ -72,9 +72,11 @@ func setup(r: CameraRig, p: Node3D) -> void:
 		assault_rifle = _load_glb("res://assets/weapons/assault_rifle.glb", Vector3.ONE * 0.18, Vector3.ZERO, WEAPONS.assault_rifle.pos),
 		lmg = _load_asset_weapon("res://assets/models/weapons/lmg.glb", 0.28, WEAPONS.lmg.pos, Color(0.369, 0.400, 0.439), Color(0.22, 0.22, 0.24)),
 		sniper = _load_glb("res://assets/weapons/sniper_rifle.glb", Vector3.ONE * 0.095, Vector3(0, PI * 0.5, 0), WEAPONS.sniper.pos),
-		bazooka = _load_asset_weapon("res://assets/models/weapons/bazooka.glb", 0.32, WEAPONS.bazooka.pos, Color(0.333, 0.420, 0.220), Color(0.898, 0.627, 0.125)),
+		bazooka = _load_asset_weapon("res://assets/models/weapons/bazooka.glb", 0.095, WEAPONS.bazooka.pos, Color(0.333, 0.420, 0.220), Color(0.898, 0.627, 0.125)),
 		plasma_blaster = _load_asset_weapon("res://assets/models/weapons/plasma_blaster.glb", 0.24, WEAPONS.plasma_blaster.pos, Color(0.831, 0.847, 0.784), Color(0.314, 1.0, 0.314)),
 	}
+	if _weapon_nodes.bazooka.get_child_count() > 0:
+		(_weapon_nodes.bazooka.get_child(0) as Node3D).rotation.z = -PI * 0.5
 	_cig = _build_cigarette()
 	add_child(_cig)
 	_bottle = _build_bottle()

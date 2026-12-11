@@ -115,6 +115,7 @@ static func _try_load_glb(type: String) -> Node3D:
 		return null
 	var target_heights := {
 		still = 1.6, still_pot = 1.4, bottling_table = 1.0, stand = 4.9, trailcam = 1.2, campfire = 1.0,
+		cannon = 0.95,
 		moonshine_keg = 0.48, empty_keg = 0.48, moonshine = 0.30, empty_bottle = 0.30,
 	}
 	var target_h: float = float(target_heights.get(type, 1.2))
@@ -139,6 +140,44 @@ static func _try_load_glb(type: String) -> Node3D:
 		cs.position = Vector3(0.0, 0.24, 0.0)
 		sb.add_child(cs)
 		root.add_child(sb)
+	elif type == "cannon":
+		model_node.rotation.y = PI
+		root.add_to_group("cannon")
+		var sb := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(0.95, 0.85, 1.40)
+		cs.shape = bs
+		cs.position = Vector3(0.0, 0.425, 0.0)
+		sb.add_child(cs)
+		root.add_child(sb)
+		var lmat := StandardMaterial3D.new()
+		lmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		lmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		lmat.albedo_color = Color(1.0, 0.12, 0.12, 0.75)
+		var beam := MeshInstance3D.new()
+		beam.name = "LaserBeam"
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.014, 0.014, 1.0)
+		beam.mesh = bm
+		beam.material_override = lmat
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		beam.position = Vector3(0.0, 0.58, 0.85 + 22.5)
+		beam.scale = Vector3(1.0, 1.0, 45.0)
+		root.add_child(beam)
+		var dmat := StandardMaterial3D.new()
+		dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		dmat.albedo_color = Color(1.0, 0.28, 0.28)
+		var dot := MeshInstance3D.new()
+		dot.name = "LaserDot"
+		var dm := SphereMesh.new()
+		dm.radius = 0.065
+		dm.height = 0.13
+		dot.mesh = dm
+		dot.material_override = dmat
+		dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		dot.position = Vector3(0.0, 0.58, 45.85)
+		root.add_child(dot)
 	return root
 
 

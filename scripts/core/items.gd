@@ -53,6 +53,7 @@ const ITEMS := {
 	"still_condenser": {name = "Kühlfässer & Rohre (Teil 2)", kind = "tool", price = 220, shops = ["bauhaus"]},
 	"bottling_table": {name = "Abfülltisch", kind = "placeable", price = 220, shops = ["bauhaus"]},
 	"stand": {name = "Hochstand", kind = "placeable", price = 260, shops = ["bauhaus"]},
+	"cannon": {name = "Kanone", kind = "placeable", price = 3500, shops = ["gun"]},
 	"trailcam": {name = "Wildkamera", kind = "placeable", price = 90, shops = ["bauhaus"]},
 	"campfire": {name = "Feuerstelle", kind = "placeable", price = 15, shops = ["bauhaus", "gas"]},
 	"straps": {name = "Spanngurte", kind = "tool", price = 20, shops = []},

@@ -47,6 +47,8 @@ var net_stats := {}  # Zähler für Tests: empfangene Effekte, Stimme
 var _placing := ""
 var _ghost: Node3D
 var _ghost_rot := 0.0
+var _aiming_cannon: Node3D = null
+var _aiming_cannon_entry: Dictionary = {}
 var _harvest_t := 0.0
 var _harvest_target: Carcass = null
 var _place_timer := 0.0
@@ -649,7 +651,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not started or Net.is_dedicated():
 		return
 	if event.is_action_pressed("pause"):
-		if _placing != "":
+		if _aiming_cannon != null:
+			_stop_cannon_aim()
+		elif _placing != "":
 			_stop_placing()
 		elif hud.menus_open():
 			Menus.close_all(hud)
@@ -666,6 +670,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _placing != "":
 		_placing_input(event)
 		return
+	if _aiming_cannon != null:
+		if event is InputEventMouseButton and event.pressed:
+			get_viewport().set_input_as_handled()
+			if player and player.hand and player.hand.has_method("lock_shoot"):
+				player.hand.lock_shoot(0.25)
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				_fire_cannon(_aiming_cannon)
+				return
+			elif event.button_index == MOUSE_BUTTON_RIGHT:
+				_stop_cannon_aim()
+				return
 	if player.passed_out > 0.0:
 		return
 	if event.is_action_pressed("interact"):
@@ -2102,6 +2117,15 @@ func _spawn_placed(e: Dictionary) -> Node3D:
 			var seen := {}
 			cam_timer.timeout.connect(func(): _trailcam_check(n, seen))
 			interactions.add(Vector3(0, 1, 0), 2.0, "Wildkamera abbauen", func(): pick_up_placed(entry), null, n)
+		"cannon":
+			n.rotation.x = float(e.get("data", {}).get("pitch", 0.0))
+			interactions.add(Vector3(0, 0.6, -0.7), 2.8, "Kanone abfeuern", func(): _fire_cannon(n), null, n)
+			interactions.add(Vector3(0, 0.9, -0.7), 2.8, func() -> String: return "Zielen beenden" if _aiming_cannon == n else "Kanone zielen", func(): _toggle_cannon_aim(n, entry), null, n)
+			if e.owner == GameState.player_name or str(e.get("owner", "")) == "":
+				interactions.add(Vector3(0, 1.2, -0.7), 2.8, "Kanone abbauen", func():
+					if _aiming_cannon == n:
+						_stop_cannon_aim()
+					pick_up_placed(entry), null, n)
 		"frame", "frame_big":
 			_show_photo(n, e)
 	if Items.info(e.type).kind == "furniture" and e.owner == GameState.player_name:
@@ -2371,27 +2395,95 @@ func _on_shot(from: Vector3, dir: Vector3) -> void:
 			rb.apply_impulse(dir * force, hit.position - rb.global_position)
 
 
-func _bazooka_blast(pos: Vector3) -> void:
-	Sfx.play_3d(self, Sfx.explosion(), 6.0, 0.85)
+func _toggle_cannon_aim(n: Node3D, entry: Dictionary) -> void:
+	if _aiming_cannon == n:
+		_stop_cannon_aim()
+		return
+	_aiming_cannon = n
+	_aiming_cannon_entry = entry
+	if player and player.hand and player.hand.has_method("lock_shoot"):
+		player.hand.lock_shoot(0.25)
+	hud.toast("Kanone zielen: [LMB] Feuer | [F]/[RMB] Beenden", 2.5)
+
+
+func _stop_cannon_aim() -> void:
+	if _aiming_cannon != null and is_instance_valid(_aiming_cannon) and not _aiming_cannon_entry.is_empty():
+		_aiming_cannon_entry.rot = _aiming_cannon.rotation.y
+		if not _aiming_cannon_entry.has("data") or not (_aiming_cannon_entry.data is Dictionary):
+			_aiming_cannon_entry.data = {}
+		_aiming_cannon_entry.data.pitch = _aiming_cannon.rotation.x
+		if Net.active():
+			Net.place_object(_aiming_cannon_entry)
+	_aiming_cannon = null
+	_aiming_cannon_entry = {}
+
+
+func _fire_cannon(n: Node3D) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	var cd_until := float(n.get_meta("cd_until", 0.0))
+	if now < cd_until:
+		hud.toast("Kanone lädt nach (%.1fs)" % (cd_until - now), 1.2)
+		return
+	n.set_meta("cd_until", now + 3.0)
+	var muzzle := n.to_global(Vector3(0.0, 0.58, 0.95))
+	var dir := n.global_transform.basis.z.normalized()
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(muzzle, muzzle + dir * 160.0, 1 | 4 | 8)
+	var hit := space.intersect_ray(q)
+	var blast_pos: Vector3 = hit.position if hit else (muzzle + dir * 120.0)
+	Sfx.play_3d_distance(n, Sfx.explosion(), Sfx.gunshot_distant(), 8.0, 0.7)
+	GameState.make_noise(n.global_position, 900.0, "shot")
+	_bazooka_blast(blast_pos, 2.6)
+
+
+func _update_cannon_lasers() -> void:
+	var space := get_world_3d().direct_space_state
+	var targets := get_tree().get_nodes_in_group("cannon")
+	for node in targets:
+		if not (node is Node3D) or not is_instance_valid(node):
+			continue
+		var c := node as Node3D
+		if c != _ghost and c.global_position.distance_to(player.global_position) > 85.0:
+			continue
+		var beam := c.get_node_or_null("LaserBeam") as MeshInstance3D
+		var dot := c.get_node_or_null("LaserDot") as MeshInstance3D
+		if beam == null:
+			continue
+		var start_z := 0.85
+		var muzzle := c.to_global(Vector3(0.0, 0.58, start_z))
+		var dir := c.global_transform.basis.z.normalized()
+		var q := PhysicsRayQueryParameters3D.create(muzzle, muzzle + dir * 120.0, 1 | 4 | 8)
+		var hit := space.intersect_ray(q)
+		var dist := muzzle.distance_to(hit.position) if hit else 120.0
+		beam.scale = Vector3(1.0, 1.0, maxf(dist, 0.2))
+		beam.position = Vector3(0.0, 0.58, start_z + dist * 0.5)
+		if dot:
+			dot.visible = not hit.is_empty()
+			if hit:
+				dot.position = Vector3(0.0, 0.58, start_z + dist)
+
+
+func _bazooka_blast(pos: Vector3, scale_mult: float = 1.0) -> void:
+	Sfx.play_3d(self, Sfx.explosion(), 6.0 + (3.0 if scale_mult > 1.2 else 0.0), 0.72 if scale_mult > 1.2 else 0.85)
 	if rig:
-		rig.shake(1.8)
+		rig.shake(1.8 * scale_mult)
 	# Feuerball & Rauch-GPUParticles3D (One-Shot mit sauberem Cleanup)
 	var p := GPUParticles3D.new()
-	p.amount = 28
-	p.lifetime = 0.85
+	p.amount = int(28 * scale_mult)
+	p.lifetime = 0.85 * clampf(scale_mult * 0.7, 1.0, 1.8)
 	p.one_shot = true
 	p.explosiveness = 0.95
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	pm.emission_sphere_radius = 0.6
+	pm.emission_sphere_radius = 0.6 * scale_mult
 	pm.direction = Vector3.UP
 	pm.spread = 180.0
-	pm.initial_velocity_min = 3.5
-	pm.initial_velocity_max = 10.0
+	pm.initial_velocity_min = 3.5 * scale_mult
+	pm.initial_velocity_max = 10.0 * scale_mult
 	pm.gravity = Vector3(0, 2.5, 0)
 	var s := SphereMesh.new()
-	s.radius = 0.55
-	s.height = 1.1
+	s.radius = 0.55 * scale_mult
+	s.height = 1.1 * scale_mult
 	var fm := StandardMaterial3D.new()
 	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	fm.albedo_color = Color(1.0, 0.533, 0.067)  # #FF8811
@@ -2401,7 +2493,7 @@ func _bazooka_blast(pos: Vector3) -> void:
 	add_child(p)
 	p.global_position = pos
 	p.emitting = true
-	get_tree().create_timer(1.5).timeout.connect(p.queue_free)
+	get_tree().create_timer(p.lifetime + 0.65).timeout.connect(p.queue_free)
 
 	# Druckwellen-Kugel (expandierendes Glow-Mesh)
 	var wave := MeshInstance3D.new()
@@ -2417,19 +2509,21 @@ func _bazooka_blast(pos: Vector3) -> void:
 	wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(wave)
 	wave.global_position = pos
+	var wave_dur := 0.35 * clampf(scale_mult * 0.7, 1.0, 1.6)
 	var tw := create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(wave, "scale", Vector3.ONE * 7.5, 0.35)
-	tw.tween_property(wm, "albedo_color:a", 0.0, 0.35)
+	tw.tween_property(wave, "scale", Vector3.ONE * (7.5 * scale_mult), wave_dur)
+	tw.tween_property(wm, "albedo_color:a", 0.0, wave_dur)
 	tw.chain().tween_callback(wave.queue_free)
 
+	var kill_r := 7.5 * scale_mult
 	for n in get_tree().get_nodes_in_group("animal"):
-		if n is Animal and (n as Node3D).global_position.distance_to(pos) < 7.5:
+		if n is Animal and (n as Node3D).global_position.distance_to(pos) < kill_r:
 			var a := n as Animal
 			var d := (a.global_position - pos).normalized()
 			if not Net.is_client():
 				a.die(d, true)
-	_apply_radial_blast(pos, 10.5, 360.0, true)
+	_apply_radial_blast(pos, 10.5 * scale_mult, 360.0 * scale_mult, true)
 
 
 func _apply_radial_blast(pos: Vector3, radius: float, strength: float, knock_player := true) -> void:
@@ -2613,8 +2707,17 @@ func _process(delta: float) -> void:
 		_ghost.global_transform = _ghost_transform()
 		var ok := Placeables.check(_placing, _ghost.global_position, self).is_empty()
 		hud.set_prompt("Aufstellen: %s%s" % [Items.display(_placing), "" if ok else "  (hier nicht erlaubt)"])
+	elif _aiming_cannon != null:
+		if not is_instance_valid(_aiming_cannon) or player.global_position.distance_to(_aiming_cannon.global_position) > 5.0:
+			_stop_cannon_aim()
+			hud.set_prompt(_update_interaction() if player.passed_out <= 0.0 else "")
+		else:
+			_aiming_cannon.rotation.y = rig.yaw + PI
+			_aiming_cannon.rotation.x = clampf(-rig.pitch, -0.45, 0.35)
+			hud.set_prompt("Kanone zielen: [LMB] Abfeuern  |  [F] / [RMB] Beenden")
 	else:
 		hud.set_prompt(_update_interaction() if player.passed_out <= 0.0 else "")
+	_update_cannon_lasers()
 	_process_harvest(delta)
 
 	var focus: Node3D = seat_truck if seat != "" else player
