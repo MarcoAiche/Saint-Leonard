@@ -51,6 +51,9 @@ var _ammo: Label
 var _progress: ProgressBar
 var _dialog: PanelContainer
 var _fade: ColorRect
+var _wasted_bg: ColorRect
+var _wasted_lbl: Label
+var _wasted_sub: Label
 var _msg_box: VBoxContainer
 var _status: PanelContainer
 var _hit: Control
@@ -500,6 +503,33 @@ func _ready() -> void:
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_fade)
 
+	_wasted_bg = ColorRect.new()
+	_wasted_bg.color = Color(0.18, 0.02, 0.02, 0.58)
+	_wasted_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_wasted_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wasted_bg.visible = false
+	root.add_child(_wasted_bg)
+	var w_vb := VBoxContainer.new()
+	w_vb.add_theme_constant_override("separation", 8)
+	_wasted_bg.add_child(w_vb)
+	_anchor(w_vb, Control.PRESET_CENTER, 0)
+	_wasted_lbl = Label.new()
+	_wasted_lbl.text = "WASTED"
+	_wasted_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wasted_lbl.add_theme_font_size_override("font_size", 82)
+	_wasted_lbl.add_theme_color_override("font_color", Color(0.92, 0.16, 0.14))
+	_wasted_lbl.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.02))
+	_wasted_lbl.add_theme_constant_override("outline_size", 14)
+	w_vb.add_child(_wasted_lbl)
+	_wasted_sub = Label.new()
+	_wasted_sub.text = "Respawn in 5..."
+	_wasted_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wasted_sub.add_theme_font_size_override("font_size", 22)
+	_wasted_sub.add_theme_color_override("font_color", Color(0.98, 0.94, 0.86))
+	_wasted_sub.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.02))
+	_wasted_sub.add_theme_constant_override("outline_size", 6)
+	w_vb.add_child(_wasted_sub)
+
 	_build_pause(root)
 	_build_perf_overlay(root)
 	set_driving(false)
@@ -815,6 +845,13 @@ func show_pause(on: bool) -> void:
 
 func set_fade(a: float) -> void:
 	_fade.color.a = a
+
+
+func show_wasted(on: bool, secs: int = 5, has_house: bool = false) -> void:
+	_wasted_bg.visible = on
+	if on:
+		var dest := "deinem Haus" if has_house else "dem Gasthaus"
+		_wasted_sub.text = "Respawn bei %s in %d..." % [dest, maxi(secs, 1)]
 
 
 ## Ansicht durch Zielfernrohr / Fernglas / Fadenkreuz

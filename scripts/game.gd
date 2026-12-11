@@ -57,6 +57,10 @@ var _current_interaction := {}
 var _festival: Node3D
 var _default_car_xf := Transform3D.IDENTITY
 var _default_atv_xf := Transform3D.IDENTITY
+var _default_player_pos := Vector3.ZERO
+var _default_player_yaw := 0.0
+var _dead := false
+var _death_t := 0.0
 
 
 func _ready() -> void:
@@ -495,6 +499,8 @@ func _start_game() -> void:
 	if player_marker != null:
 		fb_player_pos = player_marker.global_position
 		fb_player_yaw = player_marker.global_rotation.y
+	_default_player_pos = fb_player_pos
+	_default_player_yaw = fb_player_yaw
 	player = Player.new()
 	player.name = "Spieler"
 	player.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -1907,6 +1913,53 @@ func use_item(id: String) -> void:
 		get_tree().create_timer(2.0).timeout.connect(func(): player.hand.action = "")
 
 
+func _start_death_screen() -> void:
+	if _dead:
+		return
+	_dead = true
+	_death_t = 5.0
+	if seat != "":
+		exit_vehicle()
+	if _aiming_cannon != null:
+		_stop_cannon_aim()
+	if _placing != "":
+		_stop_placing()
+	Menus.close_all(hud)
+	player.pass_out(6.0)
+	Engine.time_scale = 0.45
+	hud.show_wasted(true, 5, GameState.house >= 0 and house_nodes.has(GameState.house))
+
+
+func _finish_respawn() -> void:
+	_dead = false
+	Engine.time_scale = 1.0
+	hud.show_wasted(false)
+	GameState.health = 100.0
+	GameState.stamina = 100.0
+	GameState.add_money(-mini(150, maxi(GameState.money, 0)))
+	player.wake_up()
+	player.velocity = Vector3.ZERO
+	var spawn_pos := _default_player_pos
+	var spawn_yaw := _default_player_yaw
+	if GameState.house >= 0 and house_nodes.has(GameState.house):
+		var h: Node3D = house_nodes[GameState.house]
+		var half: Vector2 = h.get_meta("half")
+		spawn_pos = h.global_transform * Vector3(0, 0, half.y + 4.0)
+		spawn_yaw = h.global_rotation.y
+	var r_xf := world.find_safe_spawn_transform(spawn_pos, spawn_yaw, _default_player_pos, _default_player_yaw, 0.25)
+	player.global_position = r_xf.origin
+	var ry := r_xf.basis.get_euler().y
+	var fwd := Vector3(-sin(ry), 0.0, -cos(ry)).normalized()
+	player.facing = fwd
+	if player.model:
+		player.model.rotation.y = atan2(fwd.x, fwd.z)
+	if rig:
+		rig.yaw = ry
+		rig.pitch = -0.15
+	player.reset_physics_interpolation()
+	hud.toast("Wiederbelebt! (-$150 Arztkosten)", 3.0)
+
+
 func _pass_out(text: String) -> void:
 	if seat != "":
 		exit_vehicle()
@@ -2703,11 +2756,20 @@ func _process(delta: float) -> void:
 			var cg := world.height_at(car.global_position.x, car.global_position.z)
 			if car.global_position.y < cg - 4.0:
 				car.place_at(car.global_position, car.global_basis.z)
-	# Gesundheit
-	if GameState.health <= 0.0 and player.passed_out <= 0.0:
-		GameState.health = 35.0
-		GameState.add_money(-mini(150, maxi(GameState.money, 0)))
-		_pass_out("Schwer verletzt! Der Notarzt kostet $150.")
+	# Gesundheit / GTA-III Death-Screen & 5s Auto-Respawn
+	if _dead:
+		var real_dt := delta / maxf(Engine.time_scale, 0.05)
+		_death_t -= real_dt
+		if _death_t <= 3.5 and Engine.time_scale < 0.99:
+			Engine.time_scale = 1.0
+		if rig:
+			rig.yaw += real_dt * 0.22
+		if _death_t <= 0.0:
+			_finish_respawn()
+		else:
+			hud.show_wasted(true, ceili(_death_t), GameState.house >= 0 and house_nodes.has(GameState.house))
+	elif GameState.health <= 0.0:
+		_start_death_screen()
 	if _placing != "" and _ghost:
 		_ghost.global_transform = _ghost_transform()
 		var ok := Placeables.check(_placing, _ghost.global_position, self).is_empty()

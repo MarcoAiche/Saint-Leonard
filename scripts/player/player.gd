@@ -75,6 +75,15 @@ func is_busy() -> bool:
 	return passed_out > 0.0 or not input_enabled
 
 
+func wake_up() -> void:
+	passed_out = 0.0
+	model.set_lying(false)
+	input_enabled = true
+	if _restore_fp and camera_rig and not camera_rig.first_person:
+		camera_rig.toggle_view()
+	_restore_fp = false
+
+
 func _physics_process(delta: float) -> void:
 	if passed_out > 0.0:
 		passed_out -= delta
@@ -86,16 +95,12 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		model.animate(delta, 0.0)
 		if passed_out <= 0.0:
-			model.set_lying(false)
+			wake_up()
 			var world_node := get_parent().get_node_or_null("World")
 			if world_node and world_node.has_method("height_at"):
 				var gy: float = world_node.height_at(global_position.x, global_position.z)
 				global_position.y = maxf(global_position.y, gy + 0.15)
 			velocity.y = maxf(velocity.y, 0.0)
-			input_enabled = true
-			if _restore_fp and camera_rig and not camera_rig.first_person:
-				camera_rig.toggle_view()
-			_restore_fp = false
 		return
 	if on_stand:
 		velocity = Vector3.ZERO
