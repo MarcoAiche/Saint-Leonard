@@ -679,7 +679,7 @@ func _slot_machine_local(parent: Node3D, local_pos: Vector3) -> void:
 	var n := Node3D.new()
 	n.position = local_pos
 	parent.add_child(n)
-	var visual := AssetLoader.load_model("res://assets/models/landmarks/lucky_buck_slot.glb", 1.8, func() -> Node3D:
+	var visual := AssetLoader.load_model("res://assets/models/landmarks/lucky_buck_slot.fbx", 1.8, func() -> Node3D:
 		var fb := Node3D.new()
 		Placeables.box(fb, Vector3(0.8, 1.7, 0.6), Vector3(0, 0.85, 0), Color(0.659, 0.125, 0.125), Vector3.ZERO, true)
 		Placeables.box(fb, Vector3(0.6, 0.35, 0.62), Vector3(0, 1.25, 0), Color(0.95, 0.95, 0.9))
@@ -710,7 +710,7 @@ func _slot_machine(p: Vector3) -> void:
 	var n := Node3D.new()
 	add_child(n)
 	n.global_position = p
-	var visual := AssetLoader.load_model("res://assets/models/landmarks/lucky_buck_slot.glb", 1.8, func() -> Node3D:
+	var visual := AssetLoader.load_model("res://assets/models/landmarks/lucky_buck_slot.fbx", 1.8, func() -> Node3D:
 		var fb := Node3D.new()
 		Placeables.box(fb, Vector3(0.8, 1.7, 0.6), Vector3(0, 0.85, 0), Color(0.659, 0.125, 0.125), Vector3.ZERO, true)
 		Placeables.box(fb, Vector3(0.6, 0.35, 0.62), Vector3(0, 1.25, 0), Color(0.95, 0.95, 0.9))

@@ -197,17 +197,34 @@ func _build() -> void:
 		I.add(pk + Vector3(0, 1, 0), 3.0, func(): return "Poker spielen (illegal)" if game.casino.poker_open() else "Poker gibt's erst ab 20 Uhr", func(): game.casino.open_poker(), null, self)
 	# Roulette vorne links
 	var rt := Vector3(-2.6, 0.15, 1.8)
-	_box(Vector3(2.6, 0.85, 1.3), rt + Vector3(0, 0.42, 0), Placeables.DARK_WOOD, true)
-	_box(Vector3(2.5, 0.04, 1.2), rt + Vector3(0, 0.86, 0), Color(0.1, 0.45, 0.22))
-	Placeables.cyl(self, 0.45, 0.12, rt + Vector3(-0.8, 0.94, 0), Color(0.35, 0.2, 0.1))
-	Placeables.cyl(self, 0.3, 0.13, rt + Vector3(-0.8, 0.95, 0), Color(0.7, 0.1, 0.1))
+	var rt_root := Node3D.new()
+	rt_root.position = rt
+	add_child(rt_root)
+	var rt_model := AssetLoader.load_model("res://assets/models/landmarks/roulette_table.fbx", 1.0, func() -> Node3D:
+		var fb := Node3D.new()
+		Placeables.box(fb, Vector3(2.6, 0.85, 1.3), Vector3(0, 0.42, 0), Placeables.DARK_WOOD)
+		Placeables.box(fb, Vector3(2.5, 0.04, 1.2), Vector3(0, 0.86, 0), Color(0.1, 0.45, 0.22))
+		Placeables.cyl(fb, 0.45, 0.12, Vector3(-0.8, 0.94, 0), Color(0.35, 0.2, 0.1))
+		Placeables.cyl(fb, 0.3, 0.13, Vector3(-0.8, 0.95, 0), Color(0.7, 0.1, 0.1))
+		return fb
+	)
+	rt_model.scale = Vector3(1.35, 1.08, 1.35)
+	rt_root.add_child(rt_model)
+	var rt_sb := StaticBody3D.new()
+	var rt_cs := CollisionShape3D.new()
+	var rt_bs := BoxShape3D.new()
+	rt_bs.size = Vector3(3.6, 1.1, 1.65)
+	rt_cs.shape = rt_bs
+	rt_cs.position = Vector3(0, 0.55, 0)
+	rt_sb.add_child(rt_cs)
+	rt_root.add_child(rt_sb)
 	if I != null:
 		I.add(rt + Vector3(0, 1, 0), 2.6, "Roulette", func(): game.casino.open_roulette(), null, self)
-	# Spielautomat an der rechten Wand
-	var sm := Vector3(hx - 0.6, 0.15, 2.4)
-	_slot_machine(sm, -PI / 2)
+	# Spielautomat an der rechten Wand (front zeigt in den Raum)
+	var sm := Vector3(hx - 0.8, 0.15, 2.4)
+	_slot_machine(sm, 0.0)
 	if I != null:
-		I.add(sm + Vector3(-0.6, 1, 0), 2.0, "Spielautomat", func(): game.casino.open_slots(), null, self)
+		I.add(sm + Vector3(0, 1, 0.7), 2.0, "Spielautomat", func(): game.casino.open_slots(), null, self)
 	# Darts und Plakat
 	var dart := Placeables.cyl(self, 0.25, 0.04, Vector3(hx - 0.2, 1.7, -1.5), Color(0.15, 0.15, 0.15))
 	dart.rotation = Vector3(0, 0, PI / 2)
@@ -241,14 +258,26 @@ func _slot_machine(p: Vector3, yaw: float) -> void:
 	n.position = p
 	n.rotation.y = yaw
 	add_child(n)
-	Placeables.box(n, Vector3(0.8, 1.7, 0.6), Vector3(0, 0.85, 0), Color(0.75, 0.1, 0.15), Vector3.ZERO, true)
-	Placeables.box(n, Vector3(0.6, 0.35, 0.05), Vector3(0, 1.25, 0.31), Color(0.95, 0.95, 0.9))
-	for k in 3:
-		Placeables.box(n, Vector3(0.15, 0.25, 0.06), Vector3(-0.18 + k * 0.18, 1.25, 0.32), Color.from_hsv(k * 0.3, 0.7, 0.9))
-	Placeables.box(n, Vector3(0.7, 0.2, 0.05), Vector3(0, 1.6, 0.31), Color(1.0, 0.85, 0.2))
-	Placeables.cyl(n, 0.03, 0.4, Vector3(0.48, 1.2, 0), Color(0.7, 0.7, 0.7))
-	var knob := Placeables.cyl(n, 0.07, 0.1, Vector3(0.48, 1.45, 0), Color(0.9, 0.1, 0.1))
-	knob.scale = Vector3(1, 1, 1)
+	var visual := AssetLoader.load_model("res://assets/models/landmarks/lucky_buck_slot.fbx", 1.8, func() -> Node3D:
+		var fb := Node3D.new()
+		Placeables.box(fb, Vector3(0.8, 1.7, 0.6), Vector3(0, 0.85, 0), Color(0.75, 0.1, 0.15))
+		Placeables.box(fb, Vector3(0.6, 0.35, 0.05), Vector3(0, 1.25, 0.31), Color(0.95, 0.95, 0.9))
+		for k in 3:
+			Placeables.box(fb, Vector3(0.15, 0.25, 0.06), Vector3(-0.18 + k * 0.18, 1.25, 0.32), Color.from_hsv(k * 0.3, 0.7, 0.9))
+		Placeables.box(fb, Vector3(0.7, 0.2, 0.05), Vector3(0, 1.6, 0.31), Color(1.0, 0.85, 0.2))
+		Placeables.cyl(fb, 0.03, 0.4, Vector3(0.48, 1.2, 0), Color(0.7, 0.7, 0.7))
+		Placeables.cyl(fb, 0.07, 0.1, Vector3(0.48, 1.45, 0), Color(0.9, 0.1, 0.1))
+		return fb
+	)
+	n.add_child(visual)
+	var sb := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(0.8, 1.7, 0.6)
+	cs.shape = bs
+	cs.position = Vector3(0, 0.85, 0)
+	sb.add_child(cs)
+	n.add_child(sb)
 	var l := OmniLight3D.new()
 	l.position = Vector3(0, 1.4, 0.6)
 	l.omni_range = 2.5

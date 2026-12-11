@@ -79,6 +79,8 @@ static func _slot_btn(text: String, bg: Color, fg: Color, border_col: Color, pad
 
 
 func open_slots() -> void:
+	load("res://scripts/casino/book_of_ra.gd").open(self)
+	return
 	var hud: Hud = game.hud
 	Menus.close_all(hud)
 	var gold := Color(0.95, 0.79, 0.31)
@@ -494,34 +496,196 @@ static func _slot_payout(res: Array, bet: int) -> int:
 
 func open_roulette() -> void:
 	var hud: Hud = game.hud
-	var body := Menus.window(hud, "Roulette", 860)
+	Menus.close_all(hud)
+	var gold := Color(0.95, 0.79, 0.31)
+	var emerald := Color(0.06, 0.73, 0.51)
+	var text_main := Color(0.88, 0.90, 0.94)
+	var text_dim := Color(0.62, 0.66, 0.74)
+
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0.03, 0.05, 0.07, 0.78)
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	hud.menu_root.add_child(backdrop)
+
+	var win_panel := PanelContainer.new()
+	win_panel.custom_minimum_size = Vector2(1140, 0)
+	win_panel.add_theme_stylebox_override("panel", _slot_box_style(Color(0.06, 0.08, 0.11, 0.98), Color(0.95, 0.79, 0.31, 0.45), 2, 18, 0))
+	backdrop.add_child(win_panel)
+	Hud._anchor(win_panel, Control.PRESET_CENTER, 0)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+	var root_vb := VBoxContainer.new()
+	root_vb.add_theme_constant_override("separation", 0)
+	win_panel.add_child(root_vb)
+
+	# --- TOP HEADER ---
+	var header_panel := PanelContainer.new()
+	header_panel.add_theme_stylebox_override("panel", _slot_box_style(Color(0.04, 0.06, 0.08, 0.98), Color(0.95, 0.79, 0.31, 0.2), 1, 16, 16))
+	root_vb.add_child(header_panel)
+	var header_hb := HBoxContainer.new()
+	header_hb.add_theme_constant_override("separation", 16)
+	header_panel.add_child(header_hb)
+
+	var title_vb := VBoxContainer.new()
+	title_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_vb.add_theme_constant_override("separation", 2)
+	header_hb.add_child(title_vb)
+	var title_l := Label.new()
+	title_l.text = "ROULETTE · FEUERWEHRHAUS"
+	title_l.add_theme_font_size_override("font_size", 22)
+	title_l.add_theme_color_override("font_color", gold)
+	title_vb.add_child(title_l)
+	var sub_l := Label.new()
+	sub_l.text = "SAINT LEONARD CASINO"
+	sub_l.add_theme_font_size_override("font_size", 11)
+	sub_l.add_theme_color_override("font_color", Color(0.95, 0.79, 0.31, 0.7))
+	title_vb.add_child(sub_l)
+
+	var cash_box := PanelContainer.new()
+	cash_box.add_theme_stylebox_override("panel", _slot_box_style(Color(0.02, 0.09, 0.05, 0.95), Color(0.06, 0.73, 0.51, 0.35), 1, 10, 10))
+	header_hb.add_child(cash_box)
+	var cash_hb := HBoxContainer.new()
+	cash_hb.add_theme_constant_override("separation", 8)
+	cash_box.add_child(cash_hb)
+	var cash_cap := Label.new()
+	cash_cap.text = "GUTHABEN:"
+	cash_cap.add_theme_font_size_override("font_size", 12)
+	cash_cap.add_theme_color_override("font_color", emerald)
+	cash_hb.add_child(cash_cap)
+	var money_lbl := Label.new()
+	money_lbl.text = "$%d" % GameState.money
+	money_lbl.add_theme_font_size_override("font_size", 18)
+	money_lbl.add_theme_color_override("font_color", Color.WHITE)
+	cash_hb.add_child(money_lbl)
+
+	var close_top := _slot_btn("Schließen [Esc]", Color(0.14, 0.16, 0.20), text_main, Color(1, 1, 1, 0.14), 14, 9, 10)
+	close_top.add_theme_font_size_override("font_size", 13)
+	close_top.pressed.connect(func(): Menus.close_all(hud))
+	header_hb.add_child(close_top)
+
+	# --- BODY ---
+	var body_margin := MarginContainer.new()
+	body_margin.add_theme_constant_override("margin_left", 20)
+	body_margin.add_theme_constant_override("margin_right", 20)
+	body_margin.add_theme_constant_override("margin_top", 16)
+	body_margin.add_theme_constant_override("margin_bottom", 18)
+	root_vb.add_child(body_margin)
+
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 18)
+	body_margin.add_child(cols)
+
+	# LEFT: WHEEL + CHIPS + CONTROLS
+	var left_vb := VBoxContainer.new()
+	left_vb.custom_minimum_size.x = 340
+	left_vb.add_theme_constant_override("separation", 12)
+	cols.add_child(left_vb)
+
+	var wheel_card := PanelContainer.new()
+	wheel_card.add_theme_stylebox_override("panel", _slot_box_style(Color(0.08, 0.10, 0.14), Color(0.95, 0.79, 0.31, 0.35), 1, 14, 10))
+	left_vb.add_child(wheel_card)
 	var wheel := RouletteWheel.new()
-	wheel.custom_minimum_size = Vector2(820, 230)
+	wheel.custom_minimum_size = Vector2(316, 220)
 	wheel.casino = self
-	body.add_child(wheel)
+	wheel_card.add_child(wheel)
+
 	var chip := [5]
+	var chip_btns := {}
+	var chips_card := PanelContainer.new()
+	chips_card.add_theme_stylebox_override("panel", _slot_box_style(Color(0.09, 0.11, 0.15), Color(1, 1, 1, 0.08), 1, 12, 10))
+	left_vb.add_child(chips_card)
+	var chips_vb := VBoxContainer.new()
+	chips_vb.add_theme_constant_override("separation", 6)
+	chips_card.add_child(chips_vb)
+	var chip_cap := Label.new()
+	chip_cap.text = "CHIP-WERT WÄHLEN"
+	chip_cap.add_theme_font_size_override("font_size", 12)
+	chip_cap.add_theme_color_override("font_color", gold)
+	chips_vb.add_child(chip_cap)
 	var chips_row := HBoxContainer.new()
-	body.add_child(chips_row)
-	var chip_label := Label.new()
-	chip_label.text = "Chip: $5"
-	chip_label.custom_minimum_size.x = 110
-	chips_row.add_child(chip_label)
+	chips_row.add_theme_constant_override("separation", 6)
+	chips_vb.add_child(chips_row)
+
+	var refresh_chips := func():
+		for v in chip_btns:
+			var b: Button = chip_btns[v]
+			var active: bool = int(v) == int(chip[0])
+			var bg := Color(0.24, 0.19, 0.06) if active else Color(0.13, 0.15, 0.19)
+			var brd := gold if active else Color(1, 1, 1, 0.14)
+			b.add_theme_stylebox_override("normal", _slot_box_style(bg, brd, 2 if active else 1, 8, 8))
+			b.add_theme_color_override("font_color", gold if active else text_main)
+
 	for v in [1, 5, 10, 50, 100]:
-		var b := Button.new()
-		b.text = "$%d" % v
+		var b := _slot_btn("$%d" % v, Color(0.13, 0.15, 0.19), text_main, Color(1, 1, 1, 0.14), 10, 8, 8)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 14)
 		b.pressed.connect(func():
 			chip[0] = v
-			chip_label.text = "Chip: $%d" % v)
+			refresh_chips.call())
 		chips_row.add_child(b)
-	var status := Menus.text(body, "", 16)
-	# Zahlenfeld
+		chip_btns[v] = b
+	refresh_chips.call()
+
+	var status_card := PanelContainer.new()
+	status_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	status_card.add_theme_stylebox_override("panel", _slot_box_style(Color(0.08, 0.10, 0.14), Color(1, 1, 1, 0.08), 1, 12, 10))
+	left_vb.add_child(status_card)
+	var status := Label.new()
+	status.text = "Keine Einsätze."
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.add_theme_font_size_override("font_size", 14)
+	status.add_theme_color_override("font_color", text_main)
+	status_card.add_child(status)
+
+	var act_row := HBoxContainer.new()
+	act_row.add_theme_constant_override("separation", 8)
+	left_vb.add_child(act_row)
+	var spin := _slot_btn("Drehen!", Color(0.05, 0.45, 0.28), Color.WHITE, emerald, 14, 12, 10)
+	spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spin.add_theme_font_size_override("font_size", 16)
+	if Net.active():
+		spin.text = "Auto-Dreh (%ds)" % int(ROULETTE_BET_TIME + ROULETTE_SPIN_TIME)
+		spin.disabled = true
+	spin.pressed.connect(func():
+		if roulette_bets.is_empty():
+			game.hud.toast("Zuerst setzen!")
+			return
+		_spin_roulette(_rng.randi_range(0, 36)))
+	act_row.add_child(spin)
+
+	var clear := _slot_btn("Zurücknehmen", Color(0.16, 0.14, 0.16), text_main, Color(1, 1, 1, 0.14), 12, 12, 10)
+	clear.add_theme_font_size_override("font_size", 14)
+	clear.pressed.connect(func():
+		if roulette_phase == "bets":
+			for bt in roulette_bets:
+				GameState.add_money(bt.amount)
+			roulette_bets.clear())
+	act_row.add_child(clear)
+
+	# RIGHT: CASINO FELT TABLE
+	var felt := PanelContainer.new()
+	felt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	felt.add_theme_stylebox_override("panel", _slot_box_style(Color(0.05, 0.24, 0.12, 0.98), Color(0.95, 0.79, 0.31, 0.45), 2, 16, 16))
+	cols.add_child(felt)
+	var felt_vb := VBoxContainer.new()
+	felt_vb.add_theme_constant_override("separation", 12)
+	felt.add_child(felt_vb)
+
+	var felt_cap := Label.new()
+	felt_cap.text = "EINSATZFELD · KLICK ZUM SETZEN"
+	felt_cap.add_theme_font_size_override("font_size", 12)
+	felt_cap.add_theme_color_override("font_color", gold)
+	felt_vb.add_child(felt_cap)
+
 	var grid := GridContainer.new()
 	grid.columns = 13
-	body.add_child(grid)
-	var zero := Button.new()
-	zero.text = "0"
-	zero.add_theme_stylebox_override("normal", _cell_style(Color(0.1, 0.5, 0.2)))
-	zero.add_theme_color_override("font_color", Color.WHITE)
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	felt_vb.add_child(grid)
+
+	var zero := _slot_btn("0", Color(0.08, 0.48, 0.22), Color.WHITE, Color(0.95, 0.79, 0.31, 0.55), 0, 8, 6)
+	zero.custom_minimum_size = Vector2(48, 38)
 	zero.pressed.connect(func(): place_roulette_bet("0", [0], 36, chip[0]))
 	grid.add_child(zero)
 	for row in 3:
@@ -529,59 +693,55 @@ func open_roulette() -> void:
 			grid.add_child(Control.new())
 		for col in 12:
 			var n := col * 3 + (3 - row)
-			var b := Button.new()
-			b.text = str(n)
-			b.custom_minimum_size = Vector2(54, 34)
-			b.add_theme_stylebox_override("normal", _cell_style(Color(0.75, 0.1, 0.1) if n in RED else Color(0.1, 0.1, 0.12)))
-			b.add_theme_color_override("font_color", Color.WHITE)
+			var cell_col := Color(0.68, 0.10, 0.12) if n in RED else Color(0.10, 0.11, 0.14)
+			var b := _slot_btn(str(n), cell_col, Color.WHITE, Color(0.95, 0.79, 0.31, 0.35), 0, 6, 6)
+			b.custom_minimum_size = Vector2(52, 38)
 			b.pressed.connect(func(): place_roulette_bet(str(n), [n], 36, chip[0]))
 			grid.add_child(b)
+
+	var out_cap := Label.new()
+	out_cap.text = "AUSSENCHANCEN"
+	out_cap.add_theme_font_size_override("font_size", 12)
+	out_cap.add_theme_color_override("font_color", gold)
+	felt_vb.add_child(out_cap)
+
 	var outside := HFlowContainer.new()
-	body.add_child(outside)
+	outside.add_theme_constant_override("h_separation", 6)
+	outside.add_theme_constant_override("v_separation", 6)
+	felt_vb.add_child(outside)
 	var reds: Array = RED.duplicate()
 	var blacks: Array = range(1, 37).filter(func(x): return not x in RED)
 	var bets := [
-		["Rot", reds, 2], ["Schwarz", blacks, 2],
-		["Gerade", range(2, 37, 2), 2], ["Ungerade", range(1, 37, 2), 2],
-		["1 bis 18", range(1, 19), 2], ["19 bis 36", range(19, 37), 2],
-		["1. Dutzend", range(1, 13), 3], ["2. Dutzend", range(13, 25), 3], ["3. Dutzend", range(25, 37), 3],
+		["Rot", reds, 2, Color(0.65, 0.10, 0.12)],
+		["Schwarz", blacks, 2, Color(0.10, 0.11, 0.14)],
+		["Gerade", range(2, 37, 2), 2, Color(0.08, 0.18, 0.12)],
+		["Ungerade", range(1, 37, 2), 2, Color(0.08, 0.18, 0.12)],
+		["1 bis 18", range(1, 19), 2, Color(0.08, 0.18, 0.12)],
+		["19 bis 36", range(19, 37), 2, Color(0.08, 0.18, 0.12)],
+		["1. Dutzend", range(1, 13), 3, Color(0.08, 0.18, 0.12)],
+		["2. Dutzend", range(13, 25), 3, Color(0.08, 0.18, 0.12)],
+		["3. Dutzend", range(25, 37), 3, Color(0.08, 0.18, 0.12)],
 	]
 	for bt in bets:
-		var b := Button.new()
-		b.text = bt[0]
+		var b := _slot_btn(bt[0], bt[3], Color.WHITE, Color(0.95, 0.79, 0.31, 0.45), 14, 10, 8)
+		b.add_theme_font_size_override("font_size", 13)
 		b.pressed.connect(func(): place_roulette_bet(bt[0], bt[1], bt[2], chip[0]))
 		outside.add_child(b)
-	var spin := Button.new()
-	spin.text = "Drehen!" if not Net.active() else "Die Kugel rollt alle %d s für alle" % int(ROULETTE_BET_TIME + ROULETTE_SPIN_TIME)
-	spin.disabled = Net.active()
-	spin.custom_minimum_size.y = 46
-	spin.pressed.connect(func():
-		if roulette_bets.is_empty():
-			game.hud.toast("Zuerst setzen!")
-			return
-		_spin_roulette(_rng.randi_range(0, 36)))
-	body.add_child(spin)
-	var clear := Button.new()
-	clear.text = "Einsätze zurücknehmen"
-	clear.pressed.connect(func():
-		if roulette_phase == "bets":
-			for bt in roulette_bets:
-				GameState.add_money(bt.amount)
-			roulette_bets.clear())
-	body.add_child(clear)
+
 	var timer := Timer.new()
 	timer.wait_time = 0.2
 	timer.autostart = true
-	body.add_child(timer)
+	win_panel.add_child(timer)
 	timer.timeout.connect(func():
+		money_lbl.text = "$%d" % GameState.money
 		var mine := 0
 		for bt in roulette_bets:
 			mine += bt.amount
-		var t := "Deine Einsätze: $%d  (%s)" % [mine, ", ".join(roulette_bets.map(func(x): return "$%d %s" % [x.amount, x.label]))] if mine > 0 else "Keine Einsätze."
+		var t := "Deine Einsätze: $%d\n%s" % [mine, ", ".join(roulette_bets.map(func(x): return "$%d %s" % [x.amount, x.label]))] if mine > 0 else "Noch keine Einsätze."
 		if Net.active():
 			t = ("Einsätze möglich: %d s\n" % ceili(roulette_t) if roulette_phase == "bets" else "Nichts geht mehr!\n") + t
 			if not roulette_feed.is_empty():
-				t += "\nAm Tisch: " + ", ".join(roulette_feed.slice(maxi(0, roulette_feed.size() - 6)))
+				t += "\nAm Tisch: " + ", ".join(roulette_feed.slice(maxi(0, roulette_feed.size() - 5)))
 		status.text = t
 		wheel.queue_redraw())
 
