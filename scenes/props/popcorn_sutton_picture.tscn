@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/popcorn_sutton.jpg" id="1_pic"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_frame"]
+albedo_color = Color(0.28, 0.17, 0.09, 1)
+roughness = 0.85
+
+[sub_resource type="BoxMesh" id="BoxMesh_frame"]
+material = SubResource("StandardMaterial3D_frame")
+size = Vector3(0.8, 1.08, 0.04)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_pic"]
+albedo_texture = ExtResource("1_pic")
+roughness = 0.85
+
+[sub_resource type="QuadMesh" id="QuadMesh_pic"]
+material = SubResource("StandardMaterial3D_pic")
+size = Vector2(0.72, 1.0)
+
+[node name="PopcornSuttonPicture" type="Node3D"]
+
+[node name="Frame" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_frame")
+
+[node name="Photo" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.022)
+mesh = SubResource("QuadMesh_pic")

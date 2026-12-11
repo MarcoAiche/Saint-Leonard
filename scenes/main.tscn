@@ -26,6 +26,7 @@
 [ext_resource type="PackedScene" uid="uid://cxux0leo6rmqf" path="res://assets/packs/nature_megakit/CommonTree_5.gltf" id="24_fv21b"]
 [ext_resource type="PackedScene" uid="uid://cysgu2m36g68h" path="res://assets/packs/nature_megakit/DeadTree_1.gltf" id="25_tel4y"]
 [ext_resource type="PackedScene" uid="uid://bcsvddh3s7eys" path="res://assets/packs/nature_megakit/DeadTree_5.gltf" id="26_qkpxi"]
+[ext_resource type="PackedScene" path="res://scenes/props/popcorn_sutton_picture.tscn" id="27_vxglm"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.231373, 0.556863, 0.952941, 1)
@@ -237,6 +238,9 @@ transform = Transform3D(-0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, -0.866025, 302.5, 1
 
 [node name="DeadTree_52" parent="." unique_id=2135263760 instance=ExtResource("26_qkpxi")]
 transform = Transform3D(0.707107, 0, 0.707107, 0, 1, 0, -0.707107, 0, 0.707107, 293.8, 101.65, 1515.5)
+
+[node name="PopcornSuttonPicture" parent="." unique_id=1792950222 instance=ExtResource("27_vxglm")]
+transform = Transform3D(-2.2358198, 0, -0.1071125, -0.0011606326, 1.8891321, 0.03603666, 0.0878164, 0.024967872, -2.726625, 289.23697, 105.97362, 1553.5427)
 
 [editable path="WorldOverlays/MapMarkers"]
 [editable path="WorldOverlays/StLeonhardProps"]
