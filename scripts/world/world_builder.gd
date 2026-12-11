@@ -878,7 +878,10 @@ func find_safe_spawn_transform(pos: Vector3, yaw: float, fallback_pos: Vector3, 
 	if is_inside_tree() and get_world_3d() != null:
 		var space := get_world_3d().direct_space_state
 		if space != null:
-			var from_p := Vector3(use_pos.x, ground_y + 30.0, use_pos.z)
+			# Bei gültiger gespeicherter Position knapp über dem Kopf raycasten,
+			# damit Hausdächer über dem Spieler den Strahl nicht abfangen.
+			var start_y := maxf(use_pos.y + 1.2, ground_y + 1.2) if valid else (ground_y + 30.0)
+			var from_p := Vector3(use_pos.x, start_y, use_pos.z)
 			var to_p := Vector3(use_pos.x, ground_y - 20.0, use_pos.z)
 			var query := PhysicsRayQueryParameters3D.create(from_p, to_p, 1, exclude)
 			var hit := space.intersect_ray(query)

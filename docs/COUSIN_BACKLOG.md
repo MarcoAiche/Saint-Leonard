@@ -23,4 +23,5 @@ Sammlung von komplexeren Engine-, Physik- und Sync-Themen für eine spätere gem
 
 ## 3. Platzhalter / Beobachten (für P2-M6)
 - **Multiplayer-Physik-Sync für Ladung & Kadaver auf fahrendem Pickup (Host/Client):** Position/Rotation von Ragdoll-Kadavern und Fässern auf der Ladefläche bei Bewegung über Netz sauber abgleichen.
-- **Tiefere Engine-/Shader-/Terrain-Optimierung (`40 -> 60 FPS`):** Falls Standard-Tweaks bei voller Welt/Co-op nicht ausreichen.
+- **Tiefere Engine-/Shader-/Terrain-Optimierung (`40 -> 60 FPS`):** Spiel laggt aktuell spürbar (prüfen ob nur im Godot-Editor/Dev-Modus oder auch im Export-Build; `F3` / Profiler auswerten).
+- **Respawn-Screen / Respawn-Button:** Aktuell gibt es bei 0 HP nur sofortiges `_pass_out` mit `$150` Notarzt-Abzug — ein eigener Death-/Respawn-Screen mit Respawn-Button fehlt noch.

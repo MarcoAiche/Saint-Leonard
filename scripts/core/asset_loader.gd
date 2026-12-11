@@ -210,4 +210,8 @@ static func _prepare_foliage_material(mat: Material, force_foliage_alpha: bool) 
 			sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		sm.alpha_scissor_threshold = 0.45
 		sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if is_foliage:
+		sm.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		sm.roughness = 1.0
+		sm.metallic = 0.0
 	return sm
