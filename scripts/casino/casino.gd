@@ -23,6 +23,10 @@ var roulette_feed: Array = []  # Einsätze aller (Anzeige)
 var roulette_phase := "bets"
 var roulette_t := ROULETTE_BET_TIME
 var roulette_last := -1
+var roulette_history: Array = [17, 32, 0, 23, 8, 14, 36, 5, 19, 11, 27, 2]
+var roulette_last_win := 0
+var roulette_prev_bets := {}
+var _roulette_spin_cb: Callable = Callable()
 var raid_t := 0.0
 var noise := 0.0  # wie auffällig die Spielrunde im Feuerwehrhaus ist
 var slot_bet := 10
@@ -495,6 +499,8 @@ static func _slot_payout(res: Array, bet: int) -> int:
 # ------------------------------------------------------------------ Roulette
 
 func open_roulette() -> void:
+	load("res://scripts/casino/monte_carlo_roulette.gd").open(self)
+	return
 	var hud: Hud = game.hud
 	Menus.close_all(hud)
 	var gold := Color(0.95, 0.79, 0.31)
@@ -813,7 +819,10 @@ func _process(delta: float) -> void:
 
 
 func on_net_roulette_spin(result: int) -> void:
-	_spin_roulette(result)
+	if _roulette_spin_cb.is_valid():
+		_roulette_spin_cb.call(result)
+	else:
+		_spin_roulette(result)
 
 
 # ------------------------------------------------------------------ Poker
