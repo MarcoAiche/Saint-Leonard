@@ -19,7 +19,7 @@ Du ziehst nach Saint Leonard, einem kleinen Ort zwischen Feldern, Wäldern und s
 - **Polizei:** Kontrollen, Bestechung, Verfolgungsjagden auf Feldwegen.
 - **Leben im Dorf:** Haus kaufen und einrichten, Kleidung aus Fell herstellen, im Gasthaus und im Feuerwehrhaus Korpitsch einkehren.
 - **Glücksspiel:** Spielautomaten, Roulette und illegales Poker (nur Spielgeld).
-- **Mehrspieler:** ein gemeinsamer Server rund um die Uhr, Lobby vor dem Gasthaus, Sprachchat.
+- **Mehrspieler:** ein gemeinsamer Server rund um die Uhr, Lobby vor dem Gasthaus, Sprachchat. *(Ziel-Architektur vorgemerkt: keine Trennung in Singleplayer/Multiplayer und keine lokalen Spielstand-Slots — alle Freunde loggen sich einfach über ihren Benutzer-Account ein und spielen automatisch in derselben persistenten Server-Welt, die alle geparkten Autos, Häuser und aufgestellten Objekte zentral & getrennt vom Spieler speichert.)*
 
 ## Spielen
 

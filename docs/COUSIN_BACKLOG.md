@@ -24,3 +24,19 @@ Sammlung von komplexeren Engine-, Physik- und Sync-Themen für eine spätere gem
 ## 3. Platzhalter / Beobachten (für P2-M6)
 - **Multiplayer-Physik-Sync für Ladung & Kadaver auf fahrendem Pickup (Host/Client):** Position/Rotation von Ragdoll-Kadavern und Fässern auf der Ladefläche bei Bewegung über Netz sauber abgleichen.
 - **Tiefere Engine-/Shader-/Terrain-Optimierung (`40 -> 60 FPS`):** Spiel laggt aktuell spürbar (prüfen ob nur im Godot-Editor/Dev-Modus oder auch im Export-Build; `F3` / Profiler auswerten).
+
+---
+
+## 4. Persistente Single-Server-Welt (kein Single-/Multiplayer-Split, keine Spielstand-Slots)
+- **Idee / Ziel:** Da das Spiel nur für die eigene Freundesgruppe gedacht ist, entfallen Singleplayer-/Multiplayer-Auswahl, manuelles Connecten/Hosten und lokale Spielstand-Slots komplett.
+- **Benutzer-Daten (Account):** Geld, Inventar, Outfit, letzte Spieler-Position, Besitzrechte (`owner_id`).
+- **Welt-Daten (separat auf dem Server):** Dauerhafte Speicherung der einen gemeinsamen Welt inkl. aller geparkten Fahrzeuge & deren exakten Positionen/Ladung, Häuser, aufgestellten Objekte (Brennanlagen, Kanonen, Möbel), Truhen und Trophäen.
+
+---
+
+## 5. Nachtbeleuchtung & Straßenlaternen überarbeiten
+- **Status:** Offen *(aktuell Mondschein + Basis-Nachtlichter aktiv; Code bleibt vorerst unverändert)*.
+- **Offene Punkte:**
+  - **Straßenbeleuchtung:** Laternen in den Dörfern sauber sichtbar platzieren (ggf. mit eigenem 3D-Straßenlaternen-Asset und sinnvollen Abständen ohne Kollision mit Fahrzeugen/Straßen).
+  - **Tankstellen-Beleuchtung:** Dach- und Shop-Lichter nachts im Spiel prüfen und bei Bedarf nachjustieren.
+  - **Haustür-Laternen & Fensterlichter:** Nicht nur beim Gasthaus/einzelnen Gebäuden, sondern flächendeckend für alle Dorf- und Spielerhäuser sauber einrichten.

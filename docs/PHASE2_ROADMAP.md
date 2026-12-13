@@ -36,7 +36,7 @@ Seit dem letzten Rebase (`d325310`) gab es **keine** neuen Commits, PRs oder neu
 | 4 | **Fahrzeug-Parkbremse im Stand** | Baut auf stabilem Straßen-Terrain auf; schnell & isoliert in Fahrzeugphysik | `scripts/vehicles/vehicle.gd`, `scripts/vehicles/truck.gd`, `scripts/vehicles/atv.gd` | NEIN |
 | 5 | **Roadkill-System + Aus Autositz schießen (#7) + Freunde verladen (#13)** | Fahrzeug-/Co-op-Interaktionen bauen auf Fahrzeug-Sync auf | `scripts/vehicles/vehicle.gd`, `scripts/animals/animal.gd`, `scripts/player/player.gd`, `scripts/net/net.gd` | NEIN |
 | 6 | **Wichtige NPCs (#25), Moonshine-Pack (#24), Waffen-Progression (#20), Fern-Sounds (#26)** | Inhaltliche Gameplay-Tiefe ohne Abhängigkeit zu Welt-Bake | `scripts/npc/*`, `scripts/build/placeables.gd`, `scripts/core/items.gd`, `scripts/audio/sfx.gd` | NEIN |
-| 7 | **Drop-in 3D-Assets (#10, `caravan_big.glb`) + Ragdoll-Physik** | Ragdoll benötigt finale Skelette/Modelle | `assets/models/*`, `scripts/animals/animal.gd`, `scripts/player/character_model.gd` | NEIN |
+| 7 | **Drop-in 3D-Assets (#10, `caravan_big.glb`) + Ragdoll-Physik + Sounds hinzufügen** | Ragdoll benötigt finale Skelette/Modelle | `assets/models/*`, `scripts/animals/animal.gd`, `scripts/player/character_model.gd` | NEIN |
 | 8 | **UI/UX-Overhaul (#16), Bug-Report (#19), Playtest (#11), itch.io/Pi (#12)** | Abschluss-Polish & Release-Auslieferung | `scripts/ui/*`, `tools/build_release.ps1`, `docs/RELEASE.md` | NEIN |
 | 9 | **Polizei-Überarbeitung (#23) & serverseitige Polizei-KI (#6)** *(zurückgestellt — ganz am Schluss)* | Bewusst ans Ende verschoben; Polizei bleibt auf `main` vorerst pausiert (`feature/police-overhaul`) | `scripts/police/police_manager.gd`, `scripts/police/police_car.gd`, `scripts/net/net.gd` | NEIN |
 
@@ -54,6 +54,7 @@ Seit dem letzten Rebase (`d325310`) gab es **keine** neuen Commits, PRs oder neu
 ### **P2-M2: Accounts, DB, Spawn-Persistenz & Besitzsystem** — *World-Bake: **NEIN***
 - **Spur A (Simon):** `GameState` & `Net` Trennung in **User-Save** (`x, z, yaw, seat`, `owner_id`) vs. **World-Save**, exakter Boden-Spawn (`world.height_at()`), Despawn/Respawn eigener Fahrzeuge beim Aus-/Einloggen (`scripts/core/game_state.gd`, `scripts/net/net.gd`).
 - **Spur B (Marco):** Google-Account-Login UI (#18) & Tür-/Fahrzeug-Zutrittskontrolle („Privatbesitz – kein Zutritt“) in `scripts/ui/main_menu.gd`, `scripts/build/house_builder.gd`, `scripts/vehicles/vehicle.gd`.
+- **Ziel-Architektur (vorgemerkt für später):** Keine Trennung mehr in Singleplayer/Multiplayer und keine lokalen Spielstand-Slots — alle Freunde loggen sich einfach mit ihrem Benutzer-Account ein und landen automatisch in **derselben permanenten Server-Welt** (kein manuelles Verbinden/Hosten nötig). Die **Welt** wird zentral & strikt getrennt vom User gespeichert (exakte Position aller geparkten Fahrzeuge, Häuser, Brennanlagen, Kanonen, Möbel, Truhen).
 - **Akzeptanz (F5):** Spieler spawnt nach Speichern/Reconnect exakt an alter Position; fremde Häuser und fremde Fahrzeuge blockieren unbefugte Mitspieler sauber.
 
 ### **P2-M3: Fahrzeug-Physik, Roadkill & Co-op-Rettung** — *World-Bake: **NEIN***
@@ -78,6 +79,7 @@ Seit dem letzten Rebase (`d325310`) gab es **keine** neuen Commits, PRs oder neu
     - Drop-in `.glb`-Assets (#10, u. a. `caravan_big.glb` bei `(300.3, 1536.3)`). **Asset-Strategie für #10:** Statische Props/Fahrzeuge via Blender (`Scale 1.0`, Pivot am Boden `y = 0`, Low-Poly); animierte Humanoide möglichst über **Mixamo** standardisieren (statt inkompatibler Zufalls-Rigs) oder prozedurale Rigs behalten und nur statische Accessoires tauschen.
     - **Waffen- & Spezial-Assets (vorgemerkt für später):** **Bazooka** (eigenes `.glb`-Waffenmodell) und **Kanone / Cannon** (eigenes `.glb`-Modell zum Platzieren/Abfeuern — Dateien in `Documents/asset packs/`).
     - **Casino-Assets (vorgemerkt für später):** Eigene **Roulette-UI**- & **Spielautomaten-UI**-Grafiken sowie ein **3D-Spielautomat-Modell** (`Documents/asset packs/`).
+    - **Sounds hinzufügen** *(später einbinden)*
 - **Spur B (Marco):** Einheitliches UI-System (UI/UX-Overhaul #16): Ein konsistentes UI-Design & Framework für Inventar (überarbeitetes Inventar-System), Einkaufen/Shops, Verkauf, Werkbänke/Brennanlage/Abfülltisch, neuer Death-Screen / Game-Over-Overlay und Menüs, plus „Fehler melden“-Knopf (#19) in `scripts/ui/*`.
 - **Akzeptanz (F5):** Wohnwagen & weitere `.glb`-Modelle sitzen sauber im Terrain; Ragdoll reagiert physikalisch; alle Shop-/NPC-/Casino-Menüs im einheitlichen Stil.
 
