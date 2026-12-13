@@ -2,21 +2,24 @@ class_name BookOfRa
 extends RefCounted
 ## Book of Ra Classic (5x3, 9 Paylines, Free Spins + Expanding Symbol, Card Gamble, Big Win Celebration).
 
-const C_BG_LOWEST := Color("#120E07")
-const C_BG_LOW := Color("#1F1B13")
-const C_BG_CARD := Color("#241F17")
-const C_BG_HIGH := Color("#2E2921")
+const ASSET_DIR := "res://assets/ui/book_of_ra/"
+
+const C_BG_LOWEST := Color("#0E0B06")
+const C_BG_LOW := Color("#18130B")
+const C_BG_CARD := Color("#201A10")
+const C_BG_HIGH := Color("#2B2316")
 const C_BG_BRIGHT := Color("#3E3830")
 const C_GOLD := Color("#F5D061")
 const C_GOLD_DIM := Color("#C9972C")
 const C_GOLD_DARK := Color("#493200")
 const C_PARCHMENT := Color("#F3E3BD")
 const C_ON_PARCHMENT := Color("#271900")
-const C_EMERALD := Color("#1B6E2D")
-const C_RUBY := Color("#9E1B1B")
+const C_EMERALD := Color("#1E6F32")
+const C_RUBY := Color("#5A1D1D")
+const C_RUBY_BRIGHT := Color("#9E1B1B")
 const C_TEXT := Color("#EBE1D5")
 const C_TEXT_DIM := Color("#D3C5B0")
-const C_OUTLINE := Color("#4F4536")
+const C_OUTLINE := Color("#5A492E")
 
 const BET_STEPS := [1, 2, 5, 10, 20, 50, 100]
 const SIDE_ORDER := [4, 2, 8, 6, 1, 7, 9, 3, 5]
@@ -41,17 +44,40 @@ const PAYLINES := [
 ]
 
 const SYMBOLS := {
-	BOOK = {id = "BOOK", name = "Book of Ra (Wild/Scatter)", payouts = {3: 2, 4: 20, 5: 200}, scatter = true},
-	EXPLORER = {id = "EXPLORER", name = "Explorer", payouts = {2: 10, 3: 100, 4: 1000, 5: 5000}, scatter = false},
-	PHARAOH = {id = "PHARAOH", name = "Pharaoh Mask", payouts = {2: 5, 3: 40, 4: 400, 5: 2000}, scatter = false},
-	STATUE = {id = "STATUE", name = "Winged Isis", payouts = {2: 5, 3: 30, 4: 100, 5: 750}, scatter = false},
-	SCARAB = {id = "SCARAB", name = "Sacred Scarab", payouts = {2: 5, 3: 30, 4: 100, 5: 750}, scatter = false},
+	BOOK = {id = "BOOK", name = "Book of Ra (Wild/Scatter)", tex = "book.png", payouts = {3: 2, 4: 20, 5: 200}, scatter = true},
+	EXPLORER = {id = "EXPLORER", name = "Explorer", tex = "explorer.png", payouts = {2: 10, 3: 100, 4: 1000, 5: 5000}, scatter = false},
+	PHARAOH = {id = "PHARAOH", name = "Pharaoh Mask", tex = "pharaoh.png", payouts = {2: 5, 3: 40, 4: 400, 5: 2000}, scatter = false},
+	STATUE = {id = "STATUE", name = "Winged Isis", tex = "statue.png", payouts = {2: 5, 3: 30, 4: 100, 5: 750}, scatter = false},
+	SCARAB = {id = "SCARAB", name = "Sacred Scarab", tex = "scarab.png", payouts = {2: 5, 3: 30, 4: 100, 5: 750}, scatter = false},
 	A = {id = "A", name = "Ace", glyph = "A", color = Color("#9E1B1B"), payouts = {3: 5, 4: 40, 5: 150}, scatter = false},
-	K = {id = "K", name = "King", glyph = "K", color = Color("#295FA2"), payouts = {3: 5, 4: 40, 5: 150}, scatter = false},
+	K = {id = "K", name = "King", glyph = "K", color = Color("#1F5AA6"), payouts = {3: 5, 4: 40, 5: 150}, scatter = false},
 	Q = {id = "Q", name = "Queen", glyph = "Q", color = Color("#1B6E2D"), payouts = {3: 5, 4: 25, 5: 100}, scatter = false},
 	J = {id = "J", name = "Jack", glyph = "J", color = Color("#7B5800"), payouts = {3: 5, 4: 25, 5: 100}, scatter = false},
 	TEN = {id = "TEN", name = "Ten", glyph = "10", color = Color("#271900"), payouts = {3: 5, 4: 25, 5: 100}, scatter = false},
 }
+
+static var _serif_font: Font = null
+static var _tex_cache: Dictionary = {}
+
+
+static func _get_serif() -> Font:
+	if _serif_font != null:
+		return _serif_font
+	var sf := SystemFont.new()
+	sf.font_names = PackedStringArray(["Cinzel", "Times New Roman", "Georgia", "Serif"])
+	_serif_font = sf
+	return _serif_font
+
+
+static func _get_tex(filename: String) -> Texture2D:
+	if filename.is_empty():
+		return null
+	if _tex_cache.has(filename):
+		return _tex_cache[filename]
+	var path := ASSET_DIR + filename
+	var tex: Texture2D = load(path) if ResourceLoader.exists(path) else null
+	_tex_cache[filename] = tex
+	return tex
 
 
 class SymbolArt extends Control:
@@ -64,6 +90,18 @@ class SymbolArt extends Control:
 	func _draw() -> void:
 		var s := size
 		var c := s * 0.5
+		var sym: Dictionary = SYMBOLS.get(sym_id, SYMBOLS.TEN)
+		var tex_name: String = str(sym.get("tex", ""))
+		var tex := BookOfRa._get_tex(tex_name)
+		if tex != null:
+			var pad := 4.0
+			var box_size := Vector2(maxf(8.0, s.x - pad * 2.0), maxf(8.0, s.y - pad * 2.0))
+			var ts := tex.get_size()
+			var sc := minf(box_size.x / maxf(1.0, ts.x), box_size.y / maxf(1.0, ts.y))
+			var draw_sz := ts * sc
+			draw_texture_rect(tex, Rect2(c - draw_sz * 0.5, draw_sz), false)
+			return
+
 		var r := minf(s.x, s.y) * 0.36
 		match sym_id:
 			"BOOK":
@@ -71,7 +109,7 @@ class SymbolArt extends Control:
 				var h := r * 1.18
 				draw_rect(Rect2(c.x - w * 0.5, c.y - h * 0.5, w, h), Color("#7B4B00"))
 				draw_rect(Rect2(c.x - w * 0.5 + 3, c.y - h * 0.5 + 3, w - 6, h - 6), C_GOLD_DIM)
-				draw_rect(Rect2(c.x - w * 0.5 + 7, c.y - h * 0.5 + 7, w - 14, h - 14), C_RUBY)
+				draw_rect(Rect2(c.x - w * 0.5 + 7, c.y - h * 0.5 + 7, w - 14, h - 14), C_RUBY_BRIGHT)
 				draw_circle(c, r * 0.32, C_GOLD)
 				draw_circle(c, r * 0.16, C_GOLD_DARK)
 			"EXPLORER":
@@ -121,13 +159,12 @@ class SymbolArt extends Control:
 				draw_line(c + Vector2(0, -r * 0.48), c + Vector2(0, r * 0.52), C_GOLD, 2.5)
 				draw_arc(c, r * 0.58, 0.0, TAU, 24, C_GOLD, 2.5)
 			_:
-				var sym: Dictionary = SYMBOLS.get(sym_id, SYMBOLS.TEN)
-				var f: Font = ThemeDB.fallback_font
+				var f: Font = BookOfRa._get_serif()
 				var txt: String = str(sym.get("glyph", "?"))
-				var fs := int(clampf(minf(s.x, s.y) * 0.58, 18.0, 44.0))
+				var fs := int(clampf(minf(s.x, s.y) * 0.48, 22.0, 48.0))
 				var col: Color = sym.get("color", C_ON_PARCHMENT)
 				var ts := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-				draw_string(f, Vector2(c.x - ts.x * 0.5, c.y + ts.y * 0.30), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+				draw_string(f, Vector2(c.x - ts.x * 0.5, c.y + ts.y * 0.28), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 
 
 class PaylineOverlay extends Control:
@@ -233,15 +270,15 @@ static func _btn(text: String, bg: Color, fg: Color, border: Color, bw := 1, rad
 
 static func _meter_card(parent: Control, title_txt: String, init_val: String, val_col: Color, border_col := C_GOLD_DIM) -> Label:
 	var card := PanelContainer.new()
-	card.custom_minimum_size.x = 132
-	card.add_theme_stylebox_override("panel", _box(C_BG_CARD, border_col, 1, 6, 8))
+	card.custom_minimum_size = Vector2(148, 52)
+	card.add_theme_stylebox_override("panel", _box(C_BG_CARD, border_col, 1, 8, 8))
 	parent.add_child(card)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 1)
 	card.add_child(vb)
 	var cap := Label.new()
 	cap.text = title_txt
-	cap.add_theme_font_size_override("font_size", 11)
+	cap.add_theme_font_size_override("font_size", 10)
 	cap.add_theme_color_override("font_color", C_TEXT_DIM)
 	vb.add_child(cap)
 	var val := Label.new()
@@ -284,46 +321,58 @@ static func open(casino: Node) -> void:
 		winning_lines = [],
 		win_cells = {},
 		board = [
-			["PHARAOH", "EXPLORER", "TEN"],
-			["Q", "EXPLORER", "BOOK"],
-			["SCARAB", "EXPLORER", "A"],
-			["K", "BOOK", "STATUE"],
-			["J", "PHARAOH", "Q"],
+			["EXPLORER", "Q", "Q"],
+			["A", "J", "TEN"],
+			["J", "SCARAB", "Q"],
+			["K", "K", "PHARAOH"],
+			["Q", "BOOK", "PHARAOH"],
 		],
 	}
 
 	var backdrop := ColorRect.new()
-	backdrop.color = Color(0.05, 0.04, 0.02, 0.86)
+	backdrop.color = C_BG_LOWEST
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	hud.menu_root.add_child(backdrop)
 
+	var bg_tex := _get_tex("bg.png")
+	if bg_tex != null:
+		var bg_rect := TextureRect.new()
+		bg_rect.texture = bg_tex
+		bg_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bg_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		bg_rect.modulate = Color(1, 1, 1, 0.35)
+		bg_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bg_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		backdrop.add_child(bg_rect)
+
 	var win_panel := PanelContainer.new()
-	win_panel.custom_minimum_size = Vector2(1180, 0)
-	win_panel.add_theme_stylebox_override("panel", _box(C_BG_LOWEST, C_GOLD_DIM, 2, 14, 0))
+	win_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	win_panel.add_theme_stylebox_override("panel", _box(Color(0, 0, 0, 0), C_GOLD_DIM, 0, 0, 0))
 	backdrop.add_child(win_panel)
-	Hud._anchor(win_panel, Control.PRESET_CENTER, 0)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 	var root_vb := VBoxContainer.new()
+	root_vb.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root_vb.add_theme_constant_override("separation", 10)
 	win_panel.add_child(root_vb)
 
 	# --- TOP MARQUEE HEADER ---
 	var head_m := MarginContainer.new()
-	head_m.add_theme_constant_override("margin_left", 18)
-	head_m.add_theme_constant_override("margin_right", 18)
-	head_m.add_theme_constant_override("margin_top", 12)
+	head_m.add_theme_constant_override("margin_left", 72)
+	head_m.add_theme_constant_override("margin_right", 72)
+	head_m.add_theme_constant_override("margin_top", 16)
 	root_vb.add_child(head_m)
 	var head_hb := HBoxContainer.new()
 	head_hb.add_theme_constant_override("separation", 12)
 	head_m.add_child(head_hb)
 
 	var left_badge := PanelContainer.new()
-	left_badge.add_theme_stylebox_override("panel", _box(C_BG_CARD, C_OUTLINE, 1, 6, 7))
+	left_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	left_badge.add_theme_stylebox_override("panel", _box(C_BG_CARD, C_OUTLINE, 1, 6, 8))
 	head_hb.add_child(left_badge)
 	var left_badge_lbl := Label.new()
-	left_badge_lbl.text = "9 LINES • CLASSIC"
+	left_badge_lbl.text = "🏛  9 LINES • CLASSIC"
 	left_badge_lbl.add_theme_font_size_override("font_size", 11)
 	left_badge_lbl.add_theme_color_override("font_color", C_TEXT_DIM)
 	left_badge.add_child(left_badge_lbl)
@@ -333,11 +382,12 @@ static func open(casino: Node) -> void:
 	head_hb.add_child(spacer_l)
 
 	var marquee := PanelContainer.new()
-	marquee.add_theme_stylebox_override("panel", _box(C_BG_LOWEST, C_GOLD_DIM, 2, 10, 8))
+	marquee.add_theme_stylebox_override("panel", _box(C_BG_LOW, C_GOLD_DIM, 2, 10, 10))
 	head_hb.add_child(marquee)
 	var marq_lbl := Label.new()
-	marq_lbl.text = "  ✦  BOOK OF RA  ✦  "
-	marq_lbl.add_theme_font_size_override("font_size", 28)
+	marq_lbl.text = "  »  BOOK OF RA  «  "
+	marq_lbl.add_theme_font_override("font", _get_serif())
+	marq_lbl.add_theme_font_size_override("font_size", 32)
 	marq_lbl.add_theme_color_override("font_color", C_GOLD)
 	marquee.add_child(marq_lbl)
 
@@ -347,6 +397,7 @@ static func open(casino: Node) -> void:
 
 	var exp_badge := PanelContainer.new()
 	exp_badge.visible = false
+	exp_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	exp_badge.add_theme_stylebox_override("panel", _box(C_BG_CARD, C_GOLD, 2, 6, 6))
 	head_hb.add_child(exp_badge)
 	var exp_hb := HBoxContainer.new()
@@ -361,28 +412,37 @@ static func open(casino: Node) -> void:
 	exp_lbl.add_theme_color_override("font_color", C_GOLD)
 	exp_hb.add_child(exp_lbl)
 
-	var snd_btn := _btn("🔊", C_BG_HIGH, C_GOLD, C_OUTLINE, 1, 4, 10, 6)
+	var snd_btn := _btn("🔊", C_BG_HIGH, C_GOLD, C_OUTLINE, 1, 6, 10, 8)
+	snd_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head_hb.add_child(snd_btn)
-	var close_btn := _btn("✕", C_BG_HIGH, C_TEXT, C_OUTLINE, 1, 4, 10, 6)
+	var close_btn := _btn("✕", C_BG_HIGH, C_TEXT, C_OUTLINE, 1, 6, 10, 8)
+	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	close_btn.pressed.connect(func(): Menus.close_all(hud))
 	head_hb.add_child(close_btn)
 
+	var top_sp := Control.new()
+	top_sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_vb.add_child(top_sp)
+
 	# --- CENTER STAGE: PAYLINES + 5x3 REEL CABINET ---
 	var stage_m := MarginContainer.new()
-	stage_m.add_theme_constant_override("margin_left", 18)
-	stage_m.add_theme_constant_override("margin_right", 18)
+	stage_m.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	root_vb.add_child(stage_m)
+	var stage_vb := VBoxContainer.new()
+	stage_vb.add_theme_constant_override("separation", 12)
+	stage_m.add_child(stage_vb)
+
 	var stage_hb := HBoxContainer.new()
-	stage_hb.add_theme_constant_override("separation", 10)
-	stage_m.add_child(stage_hb)
+	stage_hb.add_theme_constant_override("separation", 12)
+	stage_vb.add_child(stage_hb)
 
 	var left_badges := VBoxContainer.new()
-	left_badges.add_theme_constant_override("separation", 5)
+	left_badges.alignment = BoxContainer.ALIGNMENT_CENTER
+	left_badges.add_theme_constant_override("separation", 8)
 	stage_hb.add_child(left_badges)
 
 	var cabinet := PanelContainer.new()
-	cabinet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cabinet.add_theme_stylebox_override("panel", _box(C_GOLD_DIM, C_GOLD, 2, 12, 6))
+	cabinet.add_theme_stylebox_override("panel", _box(C_GOLD_DIM, C_GOLD, 2, 12, 5))
 	stage_hb.add_child(cabinet)
 
 	var inner_cab := PanelContainer.new()
@@ -390,12 +450,12 @@ static func open(casino: Node) -> void:
 	cabinet.add_child(inner_cab)
 
 	var grid_wrap := Control.new()
-	grid_wrap.custom_minimum_size = Vector2(880, 355)
+	grid_wrap.custom_minimum_size = Vector2(960, 405)
 	inner_cab.add_child(grid_wrap)
 
 	var reels_hb := HBoxContainer.new()
 	reels_hb.set_anchors_preset(Control.PRESET_FULL_RECT)
-	reels_hb.add_theme_constant_override("separation", 8)
+	reels_hb.add_theme_constant_override("separation", 10)
 	grid_wrap.add_child(reels_hb)
 
 	var payline_overlay := PaylineOverlay.new()
@@ -403,7 +463,8 @@ static func open(casino: Node) -> void:
 	grid_wrap.add_child(payline_overlay)
 
 	var right_badges := VBoxContainer.new()
-	right_badges.add_theme_constant_override("separation", 5)
+	right_badges.alignment = BoxContainer.ALIGNMENT_CENTER
+	right_badges.add_theme_constant_override("separation", 8)
 	stage_hb.add_child(right_badges)
 
 	# Build 5x3 cell controls
@@ -411,13 +472,13 @@ static func open(casino: Node) -> void:
 	for c in 5:
 		var col_vb := VBoxContainer.new()
 		col_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col_vb.add_theme_constant_override("separation", 8)
+		col_vb.add_theme_constant_override("separation", 10)
 		reels_hb.add_child(col_vb)
 		var col_arr := []
 		for r in 3:
 			var cell := PanelContainer.new()
 			cell.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			cell.add_theme_stylebox_override("panel", _box(C_PARCHMENT, C_GOLD_DIM, 2, 6, 4))
+			cell.add_theme_stylebox_override("panel", _box(C_PARCHMENT, C_GOLD_DIM, 2, 8, 4))
 			col_vb.add_child(cell)
 			var art := SymbolArt.new(state.board[c][r])
 			art.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -425,62 +486,93 @@ static func open(casino: Node) -> void:
 			col_arr.append({panel = cell, art = art})
 		cell_panels.append(col_arr)
 
-	# --- STATUS BANNER ---
-	var ban_m := MarginContainer.new()
-	ban_m.add_theme_constant_override("margin_left", 60)
-	ban_m.add_theme_constant_override("margin_right", 60)
-	root_vb.add_child(ban_m)
+	# --- STATUS BANNER (Aligned with cabinet width) ---
+	var ban_hb := HBoxContainer.new()
+	ban_hb.add_theme_constant_override("separation", 12)
+	stage_vb.add_child(ban_hb)
+	var ban_pad_l := Control.new()
+	ban_pad_l.custom_minimum_size.x = 30
+	ban_hb.add_child(ban_pad_l)
+
 	var status_panel := PanelContainer.new()
+	status_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status_panel.add_theme_stylebox_override("panel", _box(C_BG_LOWEST, C_GOLD_DIM, 1, 6, 8))
-	ban_m.add_child(status_panel)
+	ban_hb.add_child(status_panel)
 	var status_lbl := Label.new()
-	status_lbl.text = "★  PRESS START TO SPIN — 3 BOOKS TRIGGER 10 FREE SPINS  ★"
+	status_lbl.text = "✪   PRESS START TO SPIN — 3 BOOKS TRIGGER 10 FREE SPINS   ✪"
 	status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status_lbl.add_theme_font_size_override("font_size", 15)
+	status_lbl.add_theme_font_size_override("font_size", 13)
 	status_lbl.add_theme_color_override("font_color", C_GOLD)
 	status_panel.add_child(status_lbl)
 
-	# --- BOTTOM CONTROL CONSOLE ---
-	var foot := PanelContainer.new()
-	foot.add_theme_stylebox_override("panel", _box(C_BG_LOWEST, C_GOLD_DIM, 1, 0, 14))
-	root_vb.add_child(foot)
-	var foot_hb := HBoxContainer.new()
-	foot_hb.add_theme_constant_override("separation", 10)
-	foot.add_child(foot_hb)
+	var ban_pad_r := Control.new()
+	ban_pad_r.custom_minimum_size.x = 30
+	ban_hb.add_child(ban_pad_r)
 
-	var m_credit := _meter_card(foot_hb, "CREDIT", _fmt(GameState.money), C_GOLD)
-	var m_bet := _meter_card(foot_hb, "BET", _fmt(90), C_TEXT)
-	var m_win := _meter_card(foot_hb, "LAST WIN", "0", C_GOLD)
+	var bot_sp := Control.new()
+	bot_sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_vb.add_child(bot_sp)
 
-	var foot_sp := Control.new()
-	foot_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	foot_hb.add_child(foot_sp)
+	# --- GOLD SEPARATOR LINE ---
+	var sep_m := MarginContainer.new()
+	sep_m.add_theme_constant_override("margin_left", 56)
+	sep_m.add_theme_constant_override("margin_right", 56)
+	root_vb.add_child(sep_m)
+	var sep_line := ColorRect.new()
+	sep_line.custom_minimum_size.y = 1
+	sep_line.color = C_GOLD_DIM
+	sep_m.add_child(sep_line)
 
-	var paytable_btn := _btn("PAYTABLE", C_BG_HIGH, C_GOLD, C_GOLD_DIM, 1, 6, 12, 10)
-	foot_hb.add_child(paytable_btn)
+	# --- BOTTOM TWO-ROW CONTROL CONSOLE ---
+	var foot_m := MarginContainer.new()
+	foot_m.add_theme_constant_override("margin_left", 96)
+	foot_m.add_theme_constant_override("margin_right", 96)
+	foot_m.add_theme_constant_override("margin_bottom", 22)
+	foot_m.add_theme_constant_override("margin_top", 4)
+	root_vb.add_child(foot_m)
+
+	var foot_vb := VBoxContainer.new()
+	foot_vb.add_theme_constant_override("separation", 10)
+	foot_m.add_child(foot_vb)
+
+	# Row 1: Credit, Bet, Last Win
+	var meters_hb := HBoxContainer.new()
+	meters_hb.add_theme_constant_override("separation", 12)
+	foot_vb.add_child(meters_hb)
+	var m_credit := _meter_card(meters_hb, "CREDIT", _fmt(GameState.money), C_GOLD)
+	var m_bet := _meter_card(meters_hb, "BET", _fmt(90), C_TEXT)
+	var m_win := _meter_card(meters_hb, "LAST WIN", "0", C_GOLD)
+
+	# Row 2: Paytable, Lines, Bet/Line, Autoplay, Gamble, Start
+	var btns_hb := HBoxContainer.new()
+	btns_hb.add_theme_constant_override("separation", 12)
+	foot_vb.add_child(btns_hb)
+
+	var paytable_btn := _btn("📖  PAYTABLE", C_BG_HIGH, C_GOLD, C_GOLD_DIM, 1, 8, 16, 12)
+	btns_hb.add_child(paytable_btn)
 
 	# LINES STEPPER
 	var lines_card := PanelContainer.new()
-	lines_card.add_theme_stylebox_override("panel", _box(C_BG_CARD, C_OUTLINE, 1, 6, 6))
-	foot_hb.add_child(lines_card)
+	lines_card.add_theme_stylebox_override("panel", _box(C_BG_CARD, C_OUTLINE, 1, 8, 6))
+	btns_hb.add_child(lines_card)
 	var lines_vb := VBoxContainer.new()
 	lines_vb.add_theme_constant_override("separation", 2)
 	lines_card.add_child(lines_vb)
 	var lines_cap := Label.new()
 	lines_cap.text = "LINES"
 	lines_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lines_cap.add_theme_font_size_override("font_size", 11)
+	lines_cap.add_theme_font_size_override("font_size", 10)
 	lines_cap.add_theme_color_override("font_color", C_TEXT_DIM)
 	lines_vb.add_child(lines_cap)
 	var lines_hb := HBoxContainer.new()
-	lines_hb.add_theme_constant_override("separation", 6)
+	lines_hb.add_theme_constant_override("separation", 8)
 	lines_vb.add_child(lines_hb)
 	var lines_minus := _btn("−", C_BG_HIGH, C_GOLD, C_OUTLINE, 1, 4, 8, 2)
 	var lines_val := Label.new()
 	lines_val.text = "9"
 	lines_val.custom_minimum_size.x = 22
 	lines_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lines_val.add_theme_font_size_override("font_size", 18)
+	lines_val.add_theme_font_size_override("font_size", 17)
 	lines_val.add_theme_color_override("font_color", C_TEXT)
 	var lines_plus := _btn("+", C_BG_HIGH, C_GOLD, C_OUTLINE, 1, 4, 8, 2)
 	lines_hb.add_child(lines_minus)
@@ -489,41 +581,41 @@ static func open(casino: Node) -> void:
 
 	# BET / LINE STEPPER
 	var bet_card := PanelContainer.new()
-	bet_card.add_theme_stylebox_override("panel", _box(C_BG_CARD, C_OUTLINE, 1, 6, 6))
-	foot_hb.add_child(bet_card)
+	bet_card.add_theme_stylebox_override("panel", _box(C_BG_CARD, C_OUTLINE, 1, 8, 6))
+	btns_hb.add_child(bet_card)
 	var bet_vb := VBoxContainer.new()
 	bet_vb.add_theme_constant_override("separation", 2)
 	bet_card.add_child(bet_vb)
 	var bet_cap := Label.new()
 	bet_cap.text = "BET / LINE"
 	bet_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	bet_cap.add_theme_font_size_override("font_size", 11)
+	bet_cap.add_theme_font_size_override("font_size", 10)
 	bet_cap.add_theme_color_override("font_color", C_TEXT_DIM)
 	bet_vb.add_child(bet_cap)
 	var bet_hb := HBoxContainer.new()
-	bet_hb.add_theme_constant_override("separation", 6)
+	bet_hb.add_theme_constant_override("separation", 8)
 	bet_vb.add_child(bet_hb)
 	var bet_minus := _btn("−", C_BG_HIGH, C_GOLD, C_OUTLINE, 1, 4, 8, 2)
 	var bet_val := Label.new()
 	bet_val.text = "10"
 	bet_val.custom_minimum_size.x = 34
 	bet_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	bet_val.add_theme_font_size_override("font_size", 18)
+	bet_val.add_theme_font_size_override("font_size", 17)
 	bet_val.add_theme_color_override("font_color", C_TEXT)
 	var bet_plus := _btn("+", C_BG_HIGH, C_GOLD, C_OUTLINE, 1, 4, 8, 2)
 	bet_hb.add_child(bet_minus)
 	bet_hb.add_child(bet_val)
 	bet_hb.add_child(bet_plus)
 
-	var auto_btn := _btn("AUTOPLAY", C_BG_HIGH, C_GOLD, C_GOLD_DIM, 1, 6, 12, 10)
-	var gamble_btn := _btn("GAMBLE", C_RUBY, Color.WHITE, C_GOLD, 1, 6, 14, 10)
+	var auto_btn := _btn("↻  AUTOPLAY", C_BG_HIGH, C_GOLD, C_GOLD_DIM, 1, 8, 16, 12)
+	var gamble_btn := _btn("🃏  GAMBLE", C_RUBY, Color.WHITE, C_OUTLINE, 1, 8, 16, 12)
 	gamble_btn.disabled = true
-	var start_btn := _btn("▶ START", C_EMERALD, Color.WHITE, C_GOLD, 2, 6, 22, 10)
-	start_btn.custom_minimum_size.x = 132
+	var start_btn := _btn("▶  START", C_EMERALD, Color.WHITE, C_GOLD, 2, 8, 28, 12)
+	start_btn.custom_minimum_size.x = 152
 	start_btn.add_theme_font_size_override("font_size", 15)
-	foot_hb.add_child(auto_btn)
-	foot_hb.add_child(gamble_btn)
-	foot_hb.add_child(start_btn)
+	btns_hb.add_child(auto_btn)
+	btns_hb.add_child(gamble_btn)
+	btns_hb.add_child(start_btn)
 
 	# --- HELPERS ---
 	var get_bpl := func() -> int: return int(BET_STEPS[int(state.bet_idx)])
@@ -542,11 +634,11 @@ static func open(casino: Node) -> void:
 						is_win = true
 						break
 				var p := PanelContainer.new()
-				p.custom_minimum_size = Vector2(30, 28)
+				p.custom_minimum_size = Vector2(30, 30)
 				var bg: Color = line.badge if active else C_BG_CARD
 				var fg: Color = line.fg if active else C_TEXT_DIM
 				var brd: Color = C_GOLD if (is_win or active) else C_OUTLINE
-				p.add_theme_stylebox_override("panel", _box(bg, brd, 2 if is_win else 1, 4, 2))
+				p.add_theme_stylebox_override("panel", _box(bg, brd, 2 if is_win else 1, 5, 2))
 				p.modulate.a = 1.0 if active else 0.35
 				var l := Label.new()
 				l.text = str(num)
@@ -568,7 +660,7 @@ static func open(casino: Node) -> void:
 				var is_win: bool = is_exp or state.win_cells.has(key)
 				(cell_d.panel as PanelContainer).add_theme_stylebox_override(
 					"panel",
-					_box(C_PARCHMENT, C_GOLD if is_win else C_GOLD_DIM, 3 if is_win else 2, 6, 4)
+					_box(C_PARCHMENT, C_GOLD if is_win else C_GOLD_DIM, 3 if is_win else 2, 8, 4)
 				)
 		payline_overlay.winning_lines = state.winning_lines
 		payline_overlay.all_lines = state.expanded_reels.size() >= 2
@@ -584,21 +676,21 @@ static func open(casino: Node) -> void:
 		var in_fs: bool = int(state.free_spins) > 0
 		exp_badge.visible = in_fs and not str(state.expanding).is_empty()
 		if in_fs:
-			left_badge.add_theme_stylebox_override("panel", _box(C_RUBY, C_GOLD, 2, 6, 7))
+			left_badge.add_theme_stylebox_override("panel", _box(C_RUBY_BRIGHT, C_GOLD, 2, 6, 8))
 			left_badge_lbl.text = "FREE SPINS: %d / %d" % [int(state.free_spins), int(state.total_free)]
 			left_badge_lbl.add_theme_color_override("font_color", C_GOLD)
-			status_panel.add_theme_stylebox_override("panel", _box(C_RUBY, C_GOLD, 2, 6, 8))
-			start_btn.text = "▶ FREE SPIN" if not state.spinning else "SPINNING..."
+			status_panel.add_theme_stylebox_override("panel", _box(C_RUBY_BRIGHT, C_GOLD, 2, 6, 8))
+			start_btn.text = "▶  FREE SPIN" if not state.spinning else "SPINNING..."
 			if not str(state.expanding).is_empty():
 				exp_art.sym_id = str(state.expanding)
 				exp_art.queue_redraw()
 				exp_lbl.text = "EXPANDING:\n%s" % str(SYMBOLS[state.expanding].name).to_upper()
 		else:
-			left_badge.add_theme_stylebox_override("panel", _box(C_BG_CARD, C_OUTLINE, 1, 6, 7))
-			left_badge_lbl.text = "9 LINES • CLASSIC"
+			left_badge.add_theme_stylebox_override("panel", _box(C_BG_CARD, C_OUTLINE, 1, 6, 8))
+			left_badge_lbl.text = "🏛  9 LINES • CLASSIC"
 			left_badge_lbl.add_theme_color_override("font_color", C_TEXT_DIM)
 			status_panel.add_theme_stylebox_override("panel", _box(C_BG_LOWEST, C_GOLD_DIM, 1, 6, 8))
-			start_btn.text = "SPINNING..." if state.spinning else "▶ START"
+			start_btn.text = "SPINNING..." if state.spinning else "▶  START"
 		render_badges.call()
 
 	# --- PAYTABLE MODAL ---
@@ -715,7 +807,7 @@ static func open(casino: Node) -> void:
 		var pick_hb := HBoxContainer.new()
 		pick_hb.add_theme_constant_override("separation", 10)
 		vb.add_child(pick_hb)
-		var red_b := _btn("♥ RED", C_RUBY, Color.WHITE, C_GOLD, 1, 6, 16, 10)
+		var red_b := _btn("♥ RED", C_RUBY_BRIGHT, Color.WHITE, C_GOLD, 1, 6, 16, 10)
 		red_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var blk_b := _btn("♠ BLACK", C_BG_LOWEST, C_TEXT, C_GOLD, 1, 6, 16, 10)
 		blk_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -730,7 +822,7 @@ static func open(casino: Node) -> void:
 				return
 			var drawn := "RED" if rng.randf() < 0.5 else "BLACK"
 			card_lbl.text = ("♥\nRED" if drawn == "RED" else "♠\nBLACK")
-			card_lbl.add_theme_color_override("font_color", C_RUBY if drawn == "RED" else C_ON_PARCHMENT)
+			card_lbl.add_theme_color_override("font_color", C_RUBY_BRIGHT if drawn == "RED" else C_ON_PARCHMENT)
 			if choice == drawn:
 				GameState.add_money(int(state.last_win))
 				state.last_win = int(state.last_win) * 2
@@ -773,7 +865,7 @@ static func open(casino: Node) -> void:
 		plaque.add_child(vb)
 		var tier := PanelContainer.new()
 		tier.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		tier.add_theme_stylebox_override("panel", _box(C_RUBY, C_GOLD, 1, 14, 8))
+		tier.add_theme_stylebox_override("panel", _box(C_RUBY_BRIGHT, C_GOLD, 1, 14, 8))
 		vb.add_child(tier)
 		var tier_l := Label.new()
 		tier_l.text = "  ★  MEGA WIN  ★  "
@@ -820,7 +912,7 @@ static func open(casino: Node) -> void:
 		if not is_free and not GameState.pay(cost):
 			status_lbl.text = "INSUFFICIENT CREDIT — LOWER BET OR LINES"
 			state.autoplay = false
-			auto_btn.text = "AUTOPLAY"
+			auto_btn.text = "↻  AUTOPLAY"
 			return
 		state.spinning = true
 		state.last_win = 0
@@ -939,7 +1031,7 @@ static func open(casino: Node) -> void:
 						if int(state.free_spins) == 0:
 							state.expanding = ""
 							state.total_free = 0
-						status_lbl.text = "PRESS START TO SPIN — 3 BOOKS TRIGGER 10 FREE SPINS"
+						status_lbl.text = "✪   PRESS START TO SPIN — 3 BOOKS TRIGGER 10 FREE SPINS   ✪"
 					state.spinning = false
 					render_board.call()
 					sync_ui.call()
@@ -972,7 +1064,7 @@ static func open(casino: Node) -> void:
 			sync_ui.call())
 	auto_btn.pressed.connect(func():
 		state.autoplay = not bool(state.autoplay)
-		auto_btn.text = "STOP AUTO" if state.autoplay else "AUTOPLAY"
+		auto_btn.text = "↻  STOP AUTO" if state.autoplay else "↻  AUTOPLAY"
 		if state.autoplay and not state.spinning:
 			do_spin.call())
 	snd_btn.pressed.connect(func():
