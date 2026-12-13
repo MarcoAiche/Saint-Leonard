@@ -659,6 +659,7 @@ func _build_props() -> void:
 
 	# Schlafende Physik-Requisiten (Kisten & Fässer) rund um Werkstatt & Hub (0 FPS im Ruhezustand)
 	_build_knockable_village_props()
+	_build_night_lighting()
 
 
 func _setup_gas_station_node(I: Interactions, gas_sn: Node3D, is_primary: bool) -> void:
@@ -666,7 +667,46 @@ func _setup_gas_station_node(I: Interactions, gas_sn: Node3D, is_primary: bool) 
 	for px in [-18.5, -6.5]:
 		var pump_local := Vector3(px, 4.87, -2.2) * s
 		I.add(pump_local, 8.5 * s, func(): return game.fuel_prompt(), func(): game.refuel(), func(): return game.truck_near(gas_sn.global_transform * pump_local, 10.0 * s), gas_sn)
+		# Helle Dach-Leuchtstoffröhren über jeder Zapfsäule (nachts aktiv)
+		var tube := MeshInstance3D.new()
+		var tm := BoxMesh.new()
+		tm.size = Vector3(2.8, 0.12, 0.6) * s
+		tube.mesh = tm
+		tube.position = Vector3(px, 8.0, -2.2) * s
+		tube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var tmat := StandardMaterial3D.new()
+		tmat.albedo_color = Color(1.0, 0.96, 0.88)
+		tmat.emission = Color(1.0, 0.96, 0.88)
+		tmat.emission_enabled = false
+		tube.material_override = tmat
+		tube.set_meta("night_energy", 3.0)
+		tube.add_to_group("night_emissive")
+		gas_sn.add_child(tube)
+		var gl := OmniLight3D.new()
+		gl.position = Vector3(px, 7.2, -2.2) * s
+		gl.omni_range = 24.0
+		gl.light_energy = 2.8
+		gl.light_color = Color(1.0, 0.94, 0.84)
+		gl.shadow_enabled = false
+		gl.distance_fade_enabled = true
+		gl.distance_fade_begin = 65.0
+		gl.distance_fade_length = 20.0
+		gl.visible = false
+		gl.add_to_group("night_light")
+		gas_sn.add_child(gl)
 	var gas_door_local := Vector3(-12.5, 3.87, -13.8) * s
+	var dl := OmniLight3D.new()
+	dl.position = gas_door_local + Vector3(0, 2.6, 1.2) * s
+	dl.omni_range = 14.0
+	dl.light_energy = 1.8
+	dl.light_color = Color(1.0, 0.85, 0.58)
+	dl.shadow_enabled = false
+	dl.distance_fade_enabled = true
+	dl.distance_fade_begin = 50.0
+	dl.distance_fade_length = 15.0
+	dl.visible = false
+	dl.add_to_group("night_light")
+	gas_sn.add_child(dl)
 	var npc_name := "Tankwart Hias" if is_primary else "Shell Tankwart"
 	_npc_local(gas_sn, npc_name, gas_door_local, 0.0, {shirt = Color(0.1, 0.45, 0.25), hat = "cap", hat_color = Color(0.1, 0.4, 0.2)})
 	I.add(gas_door_local, 3.5 * s, "Tankstelle (Shop)", func(): game.open_shop("gas"), null, gas_sn)
@@ -1325,3 +1365,121 @@ func _build_knockable_village_props() -> void:
 		holder.add_child(PhysicsProp.make_crate(world, v3(c1), 0.15))
 		var c2 := Vector2(pp.x + 5.7, pp.z + 2.5)
 		holder.add_child(PhysicsProp.make_barrel(world, v3(c2), Color(0.22, 0.42, 0.24)))
+
+
+func _add_night_lamp(parent: Node3D, pos: Vector3, col: Color, light_range: float, energy: float, with_pole := false, fade_begin := 45.0) -> void:
+	var holder := Node3D.new()
+	holder.position = pos
+	parent.add_child(holder)
+	var bulb_pos := Vector3.ZERO
+	if with_pole:
+		var metal := StandardMaterial3D.new()
+		metal.albedo_color = Color(0.18, 0.20, 0.22)
+		metal.roughness = 0.7
+		var pole := MeshInstance3D.new()
+		var pm := CylinderMesh.new()
+		pm.top_radius = 0.08
+		pm.bottom_radius = 0.08
+		pm.height = 4.6
+		pole.mesh = pm
+		pole.position = Vector3(0, 2.3, 0)
+		pole.material_override = metal
+		pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(pole)
+		var arm := MeshInstance3D.new()
+		var am := BoxMesh.new()
+		am.size = Vector3(0.7, 0.08, 0.08)
+		arm.mesh = am
+		arm.position = Vector3(0.3, 4.55, 0)
+		arm.material_override = metal
+		arm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(arm)
+		bulb_pos = Vector3(0.55, 4.45, 0)
+	var bulb := MeshInstance3D.new()
+	var bm := SphereMesh.new()
+	bm.radius = 0.16
+	bm.height = 0.32
+	bulb.mesh = bm
+	bulb.position = bulb_pos
+	bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = col
+	bmat.emission = col
+	bmat.emission_enabled = false
+	bulb.material_override = bmat
+	bulb.set_meta("night_energy", 3.2)
+	bulb.add_to_group("night_emissive")
+	holder.add_child(bulb)
+	var l := OmniLight3D.new()
+	l.position = bulb_pos
+	l.omni_range = light_range
+	l.light_energy = energy
+	l.light_color = col
+	l.shadow_enabled = false
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = fade_begin
+	l.distance_fade_length = 15.0
+	l.visible = false
+	l.add_to_group("night_light")
+	holder.add_child(l)
+
+
+func _build_night_lighting() -> void:
+	var lights_root := Node3D.new()
+	lights_root.name = "NightLights"
+	add_child(lights_root)
+	var warm := Color(1.0, 0.80, 0.48)
+	var bright := Color(1.0, 0.92, 0.74)
+	var placed: Array[Vector2] = []
+	var avoid_pts: Array[Vector2] = []
+	if spawn.has("pos"):
+		avoid_pts.append(Vector2(spawn.pos.x, spawn.pos.z))
+	if spawn.has("car_pos"):
+		avoid_pts.append(Vector2(spawn.car_pos.x, spawn.car_pos.z))
+	if pub.has("door"):
+		avoid_pts.append(Vector2(pub.door.x, pub.door.z))
+		_add_night_lamp(lights_root, (pub.door as Vector3) + Vector3(0, 3.2, 0), warm, 16.0, 2.0, false, 55.0)
+	if atv_spawn.has("pos"):
+		avoid_pts.append(Vector2(atv_spawn.pos.x, atv_spawn.pos.z))
+	var fh: Node3D = game.get("hall") as Node3D if game != null else null
+	if fh != null and is_instance_valid(fh):
+		_add_night_lamp(lights_root, fh.to_global(Vector3(0, 3.4, 7.5)), warm, 16.0, 1.9, false, 55.0)
+	if dealer.has("bay"):
+		var db := dealer.bay as Vector3
+		avoid_pts.append(Vector2(db.x, db.z))
+		var dp2 := Vector2(db.x + 7.5, db.z + 6.5)
+		if world.road_info(dp2, 6.5).tier == 0:
+			_add_night_lamp(lights_root, v3(dp2), bright, 20.0, 2.4, true, 60.0)
+			placed.append(dp2)
+	for sid in shops:
+		if shops[sid].has("door"):
+			_add_night_lamp(lights_root, (shops[sid].door as Vector3) + Vector3(0, 3.2, 0), warm, 15.0, 1.8, false, 50.0)
+
+	# Straßenlaternen entlang der Dorf-Hauptstraße (sauber auf dem Grünstreifen neben dem Asphalt)
+	var center2 := home_center if home_center != Vector2.ZERO else (Vector2(spawn.pos.x, spawn.pos.z) if spawn.has("pos") else Vector2.ZERO)
+	for i in 6:
+		var probe := center2 + Vector2((i - 2.5) * 32.0, 14.0 if (i % 2 == 0) else -14.0)
+		var ri: Dictionary = world.nearest_road(probe, [], 90.0)
+		if ri.is_empty() or not ri.has("pos"):
+			continue
+		var rpos: Vector2 = ri.pos
+		var rdir: Vector2 = ri.get("dir", Vector2.RIGHT)
+		var side := Vector2(-rdir.y, rdir.x) * (1.0 if i % 2 == 0 else -1.0)
+		var lp := rpos + side * 9.5
+		if world.road_info(lp, 6.5).tier != 0:
+			continue
+		var blocked := false
+		for ap in avoid_pts:
+			if ap.distance_to(lp) < 12.0:
+				blocked = true
+				break
+		if blocked:
+			continue
+		for p in placed:
+			if p.distance_to(lp) < 18.0:
+				blocked = true
+				break
+		if blocked:
+			continue
+		_add_night_lamp(lights_root, v3(lp), warm, 16.0, 1.7, true, 48.0)
+		placed.append(lp)

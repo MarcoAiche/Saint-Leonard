@@ -22,6 +22,7 @@ var _recoil := 0.0
 var _t := 0.0
 var _shake := 0.0
 var _fp_height := 1.65
+var _scoped := false
 var seat_offset := Vector3(0.45, 1.25, 0.1)  # Sitzplatz im Fahrzeug (lokal), für die Ego-Perspektive
 
 
@@ -36,7 +37,7 @@ func _ready() -> void:
 	arm.spring_length = distance
 	add_child(arm)
 	camera = Camera3D.new()
-	camera.far = 6000.0
+	camera.far = 1100.0
 	camera.near = 0.05
 	camera.fov = base_fov
 	arm.add_child(camera)
@@ -139,6 +140,14 @@ func _process(delta: float) -> void:
 	var cfg_fov := float(Settings.get_v("fov"))
 	base_fov = cfg_fov if cfg_fov >= 75.0 else 78.0
 	camera.fov = lerpf(camera.fov, fov_target, 1.0 - exp(-delta * 14.0))
+	# Dynamische Far-Plane: kompakt im Alltag (spart GPU), erweitert automatisch im Zielfernrohr/Fernglas
+	var vd := clampf(float(Settings.get_v("view_distance")), 0.5, 1.5)
+	var zoom := clampf(base_fov / maxf(camera.fov, 8.0), 1.0, 2.8)
+	camera.far = clampf(1050.0 * vd * zoom, 600.0, 2600.0)
+	var want_scoped := zoom > 1.35
+	if want_scoped != _scoped:
+		_scoped = want_scoped
+		Settings.set_scope_boost(get_tree(), 1.65 if _scoped else 1.0)
 
 
 ## Blickrichtung der Kamera auf dem Boden (für die Laufrichtung der Figur)

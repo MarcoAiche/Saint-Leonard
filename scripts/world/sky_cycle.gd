@@ -12,6 +12,8 @@ var _rain_sound: AudioStreamPlayer
 var _fog := 0.0
 var _fog_col := Color(0.545098, 0.784314, 1.0)
 var _cloud := 0.0
+var _night_fx_t := 0.0
+var _night_lights_on := false
 
 
 func setup(s: DirectionalLight3D, e: Environment) -> void:
@@ -29,8 +31,8 @@ func setup(s: DirectionalLight3D, e: Environment) -> void:
 	env.fog_height_density = 0.0
 	env.adjustment_saturation = 1.08
 	if sun:
-		sun.shadow_blur = 1.5
-		sun.directional_shadow_blend_splits = true
+		sun.shadow_blur = 0.5
+		sun.directional_shadow_blend_splits = false
 		sun.shadow_bias = 0.03
 		sun.shadow_normal_bias = 1.2
 	_clouds = _make_clouds()
@@ -69,18 +71,18 @@ func _process(delta: float) -> void:
 	var low_sun := clampf(1.0 - elev / 25.0, 0.0, 1.0) * daylight
 	var sun_col := Color(1.0, 0.96, 0.88).lerp(Color(1.0, 0.62, 0.35), low_sun)
 	sun.light_color = sun_col.lerp(Color(0.55, 0.65, 0.9), night)
-	sun.light_energy = lerpf(0.12, 1.25, daylight) * (1.0 - _cloud * 0.55)
-	sun.shadow_enabled = daylight > 0.05
+	sun.light_energy = lerpf(0.26, 1.25, daylight) * (1.0 - _cloud * 0.55)
+	sun.shadow_enabled = daylight > 0.05 and int(Settings.get_v("shadows")) > 0
 	var top_day := Color(0.231373, 0.556863, 0.952941).lerp(Color(0.55, 0.58, 0.62), _cloud)
 	var hor_day := Color(0.545098, 0.784314, 1.0).lerp(Color(0.70, 0.72, 0.74), _cloud).lerp(Color(1.0, 0.70, 0.45), low_sun * 0.7)
-	var top_night := Color(0.02, 0.03, 0.08)
-	var hor_night := Color(0.06, 0.08, 0.14)
+	var top_night := Color(0.03, 0.05, 0.12)
+	var hor_night := Color(0.08, 0.12, 0.22)
 	sky_mat.sky_top_color = top_night.lerp(top_day, daylight)
 	sky_mat.sky_horizon_color = hor_night.lerp(hor_day, daylight)
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 	sky_mat.ground_bottom_color = Color(0.2, 0.25, 0.18) * lerpf(0.15, 1.0, daylight)
-	env.ambient_light_energy = lerpf(0.12, 0.55, daylight) * (1.0 - _cloud * 0.3)
-	env.ambient_light_color = Color(0.75, 0.82, 0.95).lerp(Color(0.35, 0.4, 0.6), night)
+	env.ambient_light_energy = lerpf(0.28, 0.55, daylight) * (1.0 - _cloud * 0.3)
+	env.ambient_light_color = Color(0.75, 0.82, 0.95).lerp(Color(0.45, 0.52, 0.72), night)
 
 	var cam := get_viewport().get_camera_3d()
 	var in_swamp := false
@@ -111,9 +113,11 @@ func _process(delta: float) -> void:
 		_fog = lerpf(_fog, depth_density, 1.0 - exp(-delta * 1.4))
 		_fog_col = _fog_col.lerp(depth_col, 1.0 - exp(-delta * 1.8))
 		env.fog_enabled = true
-		env.fog_depth_begin = 280.0
-		env.fog_depth_end = 1550.0
-		env.fog_depth_curve = 1.08
+		var vd := clampf(float(Settings.get_v("view_distance")), 0.5, 1.5)
+		var zoom_boost := clampf(78.0 / maxf(cam.fov, 8.0), 1.0, 2.5) if cam else 1.0
+		env.fog_depth_begin = 220.0 * vd * zoom_boost
+		env.fog_depth_end = 980.0 * vd * zoom_boost
+		env.fog_depth_curve = 1.12
 		env.fog_density = _fog
 		env.fog_aerial_perspective = 0.75
 		env.fog_light_color = _fog_col
@@ -127,6 +131,28 @@ func _process(delta: float) -> void:
 		_rain.global_position = cam.global_position + Vector3.UP * 12.0
 		_clouds.global_position = Vector3(cam.global_position.x, 0.0, cam.global_position.z)
 	_rain_sound.volume_db = lerpf(_rain_sound.volume_db, -8.0 if raining else -80.0, 1.0 - exp(-delta * 0.8))
+
+	_night_fx_t -= delta
+	if _night_fx_t <= 0.0:
+		_night_fx_t = 0.5
+		_sync_night_lights(night > 0.45)
+
+
+func _sync_night_lights(on: bool) -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
+	_night_lights_on = on
+	for n in tree.get_nodes_in_group("night_light"):
+		if n is Light3D:
+			(n as Light3D).visible = on
+	for n in tree.get_nodes_in_group("night_emissive"):
+		if n is MeshInstance3D:
+			var mi := n as MeshInstance3D
+			var mat := mi.material_override as StandardMaterial3D
+			if mat != null:
+				mat.emission_enabled = on
+				mat.emission_energy_multiplier = float(mi.get_meta("night_energy", 2.2)) if on else 0.0
 
 
 func _make_rain() -> GPUParticles3D:

@@ -83,14 +83,23 @@ static func build(parent: Node3D, plot: Dictionary, type_idx: int, owner_name: S
 		var gw := size.y * (1.0 - f)
 		for s in [-1, 1]:
 			_b(root, Vector3(t, roof_h / 4.0, gw), Vector3(hx * s, top + roof_h * f - roof_h / 8.0, 0), wall_c)
-	# Fenster mit Fensterbrett
-	var glass := Color(0.55, 0.72, 0.85)
+	# Fenster mit Fensterbrett (leuchten nachts warm)
+	var win_mat := StandardMaterial3D.new()
+	win_mat.albedo_color = Color(0.55, 0.72, 0.85)
+	win_mat.roughness = 0.25
+	win_mat.emission = Color(1.0, 0.78, 0.38)
+	win_mat.emission_enabled = false
+	win_mat.emission_energy_multiplier = 0.0
 	for lvl in levels:
 		var y := 1.0 + lvl * WALL_H + 0.6
 		for s in [-1, 1]:
-			_b(root, Vector3(1.0, 1.0, 0.05), Vector3((door_w * 0.5 + side_w * 0.5) * s, y, hz + 0.14), glass)
-			_b(root, Vector3(1.0, 1.0, 0.05), Vector3(hx * 0.5 * s, y, -hz - 0.14), glass)
-			_b(root, Vector3(0.05, 1.0, 1.0), Vector3((hx + 0.14) * s, y, 0), glass)
+			var w1 := _b(root, Vector3(1.0, 1.0, 0.05), Vector3((door_w * 0.5 + side_w * 0.5) * s, y, hz + 0.14), Color.WHITE)
+			var w2 := _b(root, Vector3(1.0, 1.0, 0.05), Vector3(hx * 0.5 * s, y, -hz - 0.14), Color.WHITE)
+			var w3 := _b(root, Vector3(0.05, 1.0, 1.0), Vector3((hx + 0.14) * s, y, 0), Color.WHITE)
+			for wm in [w1, w2, w3]:
+				wm.material_override = win_mat
+				wm.set_meta("night_energy", 2.0)
+				wm.add_to_group("night_emissive")
 			_b(root, Vector3(1.1, 0.05, 0.2), Vector3(hx * 0.5 * s, y - 0.55, -hz + 0.2), Placeables.WOOD)
 	# Tür (offen) und Namensschild
 	_b(root, Vector3(0.08, 2.2, 1.3), Vector3(door_w * 0.5 + 0.05, 1.25, hz + 0.6), Placeables.DARK_WOOD)
@@ -113,6 +122,34 @@ static func build(parent: Node3D, plot: Dictionary, type_idx: int, owner_name: S
 		light.distance_fade_begin = 35.0
 		light.distance_fade_length = 15.0
 		root.add_child(light)
+	# Außenlaterne über der Haustür (nachts aktiv)
+	var porch_bulb := MeshInstance3D.new()
+	var pb_m := SphereMesh.new()
+	pb_m.radius = 0.11
+	pb_m.height = 0.22
+	porch_bulb.mesh = pb_m
+	porch_bulb.position = Vector3(0, 2.75, hz + 0.35)
+	porch_bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pb_mat := StandardMaterial3D.new()
+	pb_mat.albedo_color = Color(1.0, 0.92, 0.72)
+	pb_mat.emission = Color(1.0, 0.80, 0.45)
+	pb_mat.emission_enabled = false
+	porch_bulb.material_override = pb_mat
+	porch_bulb.set_meta("night_energy", 2.8)
+	porch_bulb.add_to_group("night_emissive")
+	root.add_child(porch_bulb)
+	var porch_l := OmniLight3D.new()
+	porch_l.position = Vector3(0, 2.65, hz + 0.65)
+	porch_l.omni_range = 14.0
+	porch_l.light_energy = 1.6
+	porch_l.light_color = Color(1.0, 0.80, 0.48)
+	porch_l.shadow_enabled = false
+	porch_l.distance_fade_enabled = true
+	porch_l.distance_fade_begin = 45.0
+	porch_l.distance_fade_length = 15.0
+	porch_l.visible = false
+	porch_l.add_to_group("night_light")
+	root.add_child(porch_l)
 	# Küchenecke vorne rechts: Arbeitsplatte, Herd, Kühlschrank
 	var kx := hx - 0.55
 	_b(root, Vector3(0.7, 0.9, 1.6), Vector3(kx, 0.63, hz - 1.3), Color(0.92, 0.9, 0.86), true)

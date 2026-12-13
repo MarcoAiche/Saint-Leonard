@@ -15,11 +15,12 @@ static var values := {
 	radio_volume = 0.8,
 	fullscreen = false,
 	vsync = true,
-	render_scale = 0.85,
-	shadows = 2,  # 0 aus, 1 niedrig, 2 hoch
-	view_distance = 1.0,
+	render_scale = 0.80,
+	shadows = 1,  # 0 aus, 1 niedrig (Laptop), 2 hoch
+	view_distance = 0.85,
 }
 static var _loaded := false
+static var _scope_boost := 1.0
 
 
 static func get_v(key: String):
@@ -68,18 +69,23 @@ static func apply(tree: SceneTree = null) -> void:
 		tree = Engine.get_main_loop() as SceneTree
 	if tree:
 		var vp := tree.root
-		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if float(values.render_scale) < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+		# FSR 1.0 ist im Mobile-Renderer nativ & deutlich schneller als FSR2
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if float(values.render_scale) < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
 		vp.scaling_3d_scale = float(values.render_scale)
 		var main := tree.current_scene
 		if main and main.has_node("Sun"):
 			var sun: DirectionalLight3D = main.get_node("Sun")
 			var sh := int(values.shadows)
 			sun.shadow_enabled = sh > 0
-			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-			sun.directional_shadow_max_distance = 90.0 if sh == 1 else 120.0
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if sh <= 1 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			sun.directional_shadow_blend_splits = sh >= 2
+			sun.directional_shadow_max_distance = 65.0 if sh <= 1 else 100.0
+			sun.shadow_blur = 0.5 if sh <= 1 else 1.1
 		RenderingServer.directional_shadow_atlas_set_size(1024 if int(values.shadows) <= 1 else 2048, true)
 		if main and main.has_node("World"):
-			_apply_view_distance(main.get_node("World"), float(values.view_distance))
+			_apply_view_distance(main.get_node("World"), float(values.view_distance) * _scope_boost)
+		if main:
+			_apply_light_distance_fade(main)
 
 
 static func _ensure_audio_buses() -> void:
@@ -100,16 +106,46 @@ static func _ensure_audio_buses() -> void:
 			AudioServer.set_bus_send(idx, "Master")
 
 
+static func set_scope_boost(tree: SceneTree, mult: float) -> void:
+	if absf(_scope_boost - mult) < 0.05:
+		return
+	_scope_boost = mult
+	if tree and tree.current_scene and tree.current_scene.has_node("World"):
+		_apply_view_distance(tree.current_scene.get_node("World"), float(values.view_distance) * _scope_boost)
+
+
+static func _apply_light_distance_fade(root_node: Node) -> void:
+	for n in root_node.find_children("*", "OmniLight3D", true, false):
+		var l := n as OmniLight3D
+		if l == null or l.name == "MuzzleFlash":
+			continue
+		if not l.distance_fade_enabled:
+			l.distance_fade_enabled = true
+			l.distance_fade_begin = 28.0
+			l.distance_fade_length = 12.0
+
+
 static func _apply_view_distance(node: Node, f: float) -> void:
 	for c in node.find_children("*", "MultiMeshInstance3D", true, false):
 		var gi := c as GeometryInstance3D
 		var nm := c.name
-		if nm.begins_with("B_") or nm.begins_with("TP") or nm.begins_with("TD") or nm.begins_with("TS") or nm.begins_with("RK"):
-			gi.visibility_range_end = 500.0 * f
-			gi.visibility_range_end_margin = 45.0
-			gi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-			if nm.begins_with("RK") or nm.begins_with("TS"):
+		# Kein Dither-Fade (VISIBILITY_RANGE_FADE_SELF bricht Early-Z auf Laptop-GPUs)
+		gi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		if nm.begins_with("B_") or nm.begins_with("TP") or nm.begins_with("TD") or nm.begins_with("TS"):
+			gi.visibility_range_end = 330.0 * f
+			gi.visibility_range_end_margin = 20.0
+			if nm.begins_with("TD") or nm.begins_with("TS"):
 				gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		else:
+		elif nm.begins_with("RK"):
+			gi.visibility_range_end = 210.0 * f
+			gi.visibility_range_end_margin = 16.0
 			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			gi.visibility_range_end = 90.0 * f
+		elif nm.begins_with("BF") or nm.begins_with("FD"):
+			gi.visibility_range_end = 115.0 * f
+			gi.visibility_range_end_margin = 12.0
+			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:
+			# Gras & Blumen: 68m (statt 280m) spart massiv Alpha-Scissor-Overdraw
+			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			gi.visibility_range_end = 68.0 * f
+			gi.visibility_range_end_margin = 10.0
