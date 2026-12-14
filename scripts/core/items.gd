@@ -18,15 +18,19 @@ const ITEMS := {
 	# Waffen und Ausrüstung (Blueprint-Preise)
 	"pistol": {name = "Pistole", kind = "weapon", price = 250, shops = ["gun"]},
 	"shotgun": {name = "Schrotflinte", kind = "weapon", price = 700, shops = ["gun"]},
-	"bolt_action": {name = "Jagdgewehr (Bolt-Action)", kind = "weapon", price = 900, shops = ["gun"]},
+	"bolt_action": {name = "Jagdgewehr (Hunting Rifle)", kind = "weapon", price = 900, shops = ["gun"]},
 	"assault_rifle": {name = "AK-47 Sturmgewehr", kind = "weapon", price = 1200, shops = ["gun"]},
-	"lmg": {name = "LMG Maschinengewehr", kind = "weapon", price = 1600, shops = ["gun"]},
-	"sniper": {name = "Scharfschützengewehr", kind = "weapon", price = 2000, shops = ["gun"]},
+	"sniper": {name = "Schweres Scharfschützengewehr", kind = "weapon", price = 3200, shops = ["gun"]},
 	"scope8": {name = "Zielfernrohr 8x", kind = "tool", price = 500, shops = ["gun"]},
+	"binoculars": {name = "Fernglas", kind = "tool", price = 65, shops = ["gun"]},
 	"bazooka": {name = "Bazooka / RPG", kind = "weapon", price = 2500, shops = ["gun"]},
+	"ammo_pistol": {name = "Pistolen-Munition (15 Stk.)", kind = "ammo", price = 20, shops = ["gun"], gives = 15},
+	"ammo_shotgun": {name = "Schrotpatronen (12 Stk.)", kind = "ammo", price = 35, shops = ["gun"], gives = 12},
+	"ammo": {name = "Jagdgewehr-Patronen (10 Stk.)", kind = "ammo", price = 25, shops = ["gun"], gives = 10},
+	"ammo_ak": {name = "AK-47 Munition (30 Stk.)", kind = "ammo", price = 45, shops = ["gun"], gives = 30},
+	"ammo_sniper": {name = "Schwere Sniper-Munition (5 Stk.)", kind = "ammo", price = 90, shops = ["gun"], gives = 5},
 	"rocket": {name = "RPG-Rakete", kind = "ammo", price = 400, shops = ["gun"], gives = 1},
-	"plasma_blaster": {name = "Alien Plasma Blaster", kind = "weapon", price = 3500, shops = ["gun"]},
-	"ammo": {name = "Patronen (10 Stk.)", kind = "ammo", price = 25, shops = ["gun"], gives = 10},
+	"cannonball": {name = "Kanonenkugel", kind = "ammo", price = 250, shops = ["gun"], gives = 1},
 	"flashlight": {name = "Taschenlampe", kind = "tool", price = 35, shops = ["gun", "bauhaus"]},
 	"knife": {name = "Machete / Jagdmesser", kind = "tool", price = 45, shops = ["gun"]},
 	# Getränke, Rauchen, Essen
@@ -52,13 +56,9 @@ const ITEMS := {
 	"still_pot": {name = "Kupferkessel (Teil 1)", kind = "placeable", price = 280, shops = ["bauhaus"]},
 	"still_condenser": {name = "Kühlfässer & Rohre (Teil 2)", kind = "tool", price = 220, shops = ["bauhaus"]},
 	"bottling_table": {name = "Abfülltisch", kind = "placeable", price = 220, shops = ["bauhaus"]},
-	"stand": {name = "Hochstand", kind = "placeable", price = 260, shops = ["bauhaus"]},
 	"cannon": {name = "Kanone", kind = "placeable", price = 3500, shops = ["gun"]},
-	"trailcam": {name = "Wildkamera", kind = "placeable", price = 90, shops = ["bauhaus"]},
 	"campfire": {name = "Feuerstelle", kind = "placeable", price = 15, shops = ["bauhaus", "gas"]},
 	"straps": {name = "Spanngurte", kind = "tool", price = 20, shops = []},
-	"tarp": {name = "Pickup-Plane (Abdeckung)", kind = "tool", price = 180, shops = ["bauhaus"]},
-	"trailer": {name = "Pickup-Anhänger", kind = "vehicle", price = 1500, shops = ["bauhaus"]},
 	"crate": {name = "Festkiste (Bier)", kind = "cargo", price = 30, shops = ["super"]},
 	# Kleidung: Arbeitskleidung im Bauhaus, Freizeit im Supermarkt
 	"hi_vis": {name = "Warnweste", kind = "outfit", price = 15, shops = ["bauhaus"]},
@@ -89,8 +89,6 @@ const ITEMS := {
 	"tusks": {name = "Keilerwaffen", kind = "loot", price = 0, shops = [], sell = {butcher = 60}},
 	"legend_antlers": {name = "Geweih des Riesenhirschs", kind = "loot", price = 0, shops = []},
 	# Handwerk (zu Hause an der Werkbank)
-	"trophy": {name = "Trophäe (Wandschild)", kind = "furniture", price = 0, shops = []},
-	"trophy_boar": {name = "Keilerkopf (Wandschild)", kind = "furniture", price = 0, shops = []},
 	"pelt_rug": {name = "Fellteppich", kind = "furniture", price = 0, shops = []},
 	"jacket": {name = "Lederjacke", kind = "outfit", price = 0, shops = []},
 	"hunter_hat": {name = "Jägerhut mit Gamsbart", kind = "outfit", price = 0, shops = []},
@@ -103,8 +101,6 @@ const ITEMS := {
 
 ## Rezepte für die Werkbank zu Hause: Ergebnis -> benötigte Teile
 const RECIPES := {
-	"trophy": {antlers = 1},
-	"trophy_boar": {tusks = 1, hide = 1},
 	"pelt_rug": {hide = 2},
 	"jacket": {hide = 3},
 	"hunter_hat": {hide = 1, tusks = 1},
@@ -130,17 +126,8 @@ const HOUSES := [
 	{name = "Villa am Feld", price = 35000, size = Vector2(16, 12), levels = 2, wall = Color(1.0, 1.0, 0.98), roof = Color(0.25, 0.25, 0.28)},
 ]
 
-## Werkstatt-Umbauten am Pickup
-const UPGRADES := {
-	"mud_tires": {name = "Geländereifen (Matsch)", price = 600},
-	"lift": {name = "Höherlegung + Fahrwerk", price = 900},
-	"bullbar": {name = "Rammschutz", price = 350},
-	"spotlights": {name = "Dachscheinwerfer", price = 400},
-	"roof_rack": {name = "Dachträger", price = 250},
-	"exhaust": {name = "Sportauspuff (laut)", price = 300},
-	"winch": {name = "Seilwinde", price = 700},
-	"armor": {name = "Unterfahrschutz", price = 500},
-}
+## Werkstatt-Umbauten am Pickup (deaktiviert)
+const UPGRADES := {}
 
 const PAINTS := [
 	["Rot", Color(0.72, 0.16, 0.12)], ["Jagdgrün", Color(0.22, 0.34, 0.20)], ["Schwarz", Color(0.12, 0.12, 0.13)],

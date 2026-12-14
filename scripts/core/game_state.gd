@@ -24,7 +24,8 @@ var player_rot_y := 0.0
 var money := 600
 var inv := {}  # id -> Anzahl
 var inv_layout := {}  # id -> [x, y] im Rucksack-Raster
-var loaded := MAG_SIZE  # Patronen im Magazin
+var loaded := 0  # Patronen im Magazin der aktiven Waffe
+var mags := {"bolt_action": 5, "pistol": 12, "assault_rifle": 30}
 var health := 100.0
 var stamina := 100.0
 var bac := 0.0  # Promille / 1000 (0.05 = 0,5 Promille)
@@ -159,13 +160,8 @@ func buy(id: String) -> String:
 	var it := Items.info(id)
 	if not pay(it.price):
 		return "Zu wenig Geld"
-	var n: int = it.get("gives", 1)
-	if id == "ammo":
-		give("ammo", n)
-	elif id == "cigarettes":
-		give("cigarettes", n)
-	else:
-		give(id, 1)
+	var n: int = int(it.get("gives", 1))
+	give(id, n)
 	return ""
 
 
@@ -281,7 +277,7 @@ func buy_vehicle(id: String) -> String:
 
 func profile_dict() -> Dictionary:
 	return {
-		player_name = player_name, money = money, inv = inv, inv_layout = inv_layout, loaded = loaded, health = health, bac = bac,
+		player_name = player_name, money = money, inv = inv, inv_layout = inv_layout, loaded = loaded, mags = mags, health = health, bac = bac,
 		outfit = _colors_out(outfit), truck = truck, owned_vehicles = owned_vehicles, house = house, furniture = furniture, house_chest = house_chest, wardrobe = wardrobe, photos = photos,
 		story = story, side_jobs = side_jobs, stats = stats, trophies = trophies, minimap_on = minimap_on,
 	}
@@ -304,6 +300,11 @@ func apply_profile(d: Dictionary) -> void:
 		inv[id] = int(inv[id])
 	money = int(money)
 	loaded = int(loaded)
+	if mags is Dictionary:
+		for mk in mags.keys():
+			mags[mk] = int(mags[mk])
+	else:
+		mags = {}
 	house = int(house)
 	if not truck.has("model") or not VehicleCatalog.VEHICLES.has(str(truck.model)):
 		truck["model"] = "l200"
@@ -516,8 +517,9 @@ func reset_new_game() -> void:
 	vehicles_state = {}
 	dead_animals = []
 	money = 600
-	inv = {"pistol": 1, "assault_rifle": 1, "sniper": 1, "ammo": 80, "knife": 1, "flashlight": 1, "beer": 3, "cigarettes": 10, "snack": 2}
-	loaded = MAG_SIZE
+	inv = {"pistol": 1, "assault_rifle": 1, "bolt_action": 1, "ammo": 25, "ammo_pistol": 36, "ammo_ak": 60, "knife": 1, "flashlight": 1, "beer": 3, "cigarettes": 10, "snack": 2}
+	mags = {"bolt_action": 5, "pistol": 12, "assault_rifle": 30}
+	loaded = 0
 	health = 100.0
 	stamina = 100.0
 	bac = 0.0

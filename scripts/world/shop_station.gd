@@ -270,17 +270,6 @@ func _build_campfire(vis: Node3D) -> void:
 	fl.light_energy = 1.8
 	fl.omni_range = 10.0
 	vis.add_child(fl)
-	var chair := AssetLoader.load_model("res://assets/models/props/rocking_chair.glb", 1.1, func() -> Node3D:
-		var fb := Node3D.new()
-		_box(fb, Vector3(0.7, 0.12, 0.7), Vector3(0, 0.48, 0), Color(0.549, 0.369, 0.204), true)
-		_box(fb, Vector3(0.7, 0.75, 0.12), Vector3(0, 0.9, -0.3), Color(0.549, 0.369, 0.204), true)
-		_box(fb, Vector3(0.1, 0.12, 1.0), Vector3(-0.3, 0.08, 0), Color(0.361, 0.239, 0.133))
-		_box(fb, Vector3(0.1, 0.12, 1.0), Vector3(0.3, 0.08, 0), Color(0.361, 0.239, 0.133))
-		return fb
-	)
-	chair.name = "RockingChair"
-	chair.position = Vector3(1.6, 0, 0)
-	vis.add_child(chair)
 
 
 func _build_caravan(vis: Node3D) -> void:

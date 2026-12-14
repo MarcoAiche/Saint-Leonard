@@ -9,7 +9,7 @@ signal action(id: String, what: String)
 const CELL := 56
 const COLS := 10
 const ROWS := 8
-const EQUIP := [["sniper", "Scharfschützengewehr", Vector2i(5, 2)], ["knife", "Messer", Vector2i(2, 1)],
+const EQUIP := [["bolt_action", "Jagdgewehr", Vector2i(5, 2)], ["knife", "Messer", Vector2i(2, 1)],
 	["flashlight", "Lampe", Vector2i(2, 1)], ["scope8", "Optik 8x", Vector2i(2, 1)]]
 const SIZES := {
 	ammo = Vector2i(1, 1), beer = Vector2i(1, 2), schnaps = Vector2i(1, 2), moonshine = Vector2i(1, 2), cigarettes = Vector2i(1, 1),
@@ -17,10 +17,10 @@ const SIZES := {
 	tusks = Vector2i(1, 1), legend_antlers = Vector2i(3, 2), sugar = Vector2i(1, 2), yeast = Vector2i(1, 1), fruit = Vector2i(2, 2),
 	grain = Vector2i(2, 2), jerrycan = Vector2i(2, 2), still = Vector2i(3, 3), still_pot = Vector2i(3, 2), still_condenser = Vector2i(3, 2),
 	firewood = Vector2i(2, 1), mash = Vector2i(2, 2), empty_keg = Vector2i(2, 2), moonshine_keg = Vector2i(2, 2), empty_bottle = Vector2i(1, 2),
-	bottling_table = Vector2i(3, 2), tarp = Vector2i(2, 2), stand = Vector2i(3, 3), trailcam = Vector2i(1, 2),
+	bottling_table = Vector2i(3, 2), binoculars = Vector2i(1, 1),
 	campfire = Vector2i(2, 2), straps = Vector2i(1, 1), crate = Vector2i(2, 2), table = Vector2i(3, 2), chair = Vector2i(2, 2),
 	bed = Vector2i(3, 3), sofa = Vector2i(3, 2), shelf = Vector2i(2, 3), lamp = Vector2i(1, 3), rug = Vector2i(2, 1),
-	stove = Vector2i(2, 3), frame = Vector2i(1, 1), trophy = Vector2i(2, 2), jacket = Vector2i(2, 2), hunter_hat = Vector2i(2, 1),
+	stove = Vector2i(2, 3), frame = Vector2i(1, 1), jacket = Vector2i(2, 2), hunter_hat = Vector2i(2, 1),
 }
 const KIND_COLORS := {
 	drink = Color(0.30, 0.42, 0.55), smoke = Color(0.55, 0.30, 0.30), food = Color(0.55, 0.45, 0.25), ammo = Color(0.45, 0.42, 0.28),
@@ -184,7 +184,7 @@ func _open_popup(id: String, at: Vector2) -> void:
 		_popup.add_item("Pickup betanken", 3)
 	if id in ["sniper", "pistol", "assault_rifle"]:
 		_popup.add_item("In die Hand nehmen", 4)
-	if not id in ["sniper", "knife"]:
+	if not id in ["bolt_action", "sniper", "knife"]:
 		_popup.add_item("Eins wegwerfen", 9)
 	_popup.position = Vector2i(at)
 	_popup.popup()
@@ -235,7 +235,7 @@ func _draw() -> void:
 	if game.player:
 		var o := Outfit.normalize(GameState.outfit)
 		draw_string(font, Vector2(10, size.y - 40), "Kopf: %s   Oberteil: %s   Hose: %s" % [Outfit.style("hat", o.hat).get("name", "?"), Outfit.style("top", o.top).get("name", "?"), Outfit.style("legs", o.legs).get("name", "?")], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink.darkened(0.2))
-		draw_string(font, Vector2(10, size.y - 20), "Patronen im Magazin: %d/%d" % [GameState.loaded, GameState.MAG_SIZE], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink.darkened(0.2))
+		draw_string(font, Vector2(10, size.y - 20), "Munition je Waffe im Waffengeschäft · [R] Nachladen", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink.darkened(0.2))
 	# Raster
 	for x in COLS:
 		for y in ROWS:

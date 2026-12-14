@@ -68,7 +68,6 @@ func setup(w: WorldBuilder, g: Node) -> void:
 	_find_city_shops()
 	_find_dealer()
 	_find_gas_station()
-	_find_garage()
 	_find_plots()
 	_find_checkpoint()
 	_build_props()
@@ -407,7 +406,7 @@ func _find_garage() -> void:
 
 
 func _find_plots() -> void:
-	var avoid: Array = [Vector2(garage.pos.x, garage.pos.z)]
+	var avoid: Array = []
 	var centers := [Vector2.ZERO, home_center, (home_center + Vector2.ZERO) * 0.5]
 	var k := 0
 	while plots.size() < Items.HOUSES.size() and k < 60:
@@ -508,6 +507,9 @@ func _npc(parent: Node3D, npc_name: String, pos: Vector3, yaw: float, outfit := 
 func _npc_local(parent: Node3D, npc_name: String, local_pos: Vector3, local_yaw: float, outfit := {}) -> Npc:
 	var n := Npc.new(npc_name, outfit)
 	n.position = local_pos
+	if world != null:
+		var wp := parent.global_transform * local_pos
+		n.position.y = world.height_at(wp.x, wp.z) - parent.global_position.y
 	n.rotation.y = local_yaw
 	parent.add_child(n)
 	return n
@@ -537,14 +539,16 @@ func _build_props() -> void:
 		var sn: Node3D = s.get("scene_node", null)
 		var outfit := {shirt = SHOP_SIGNS[id][1].lightened(0.3), hat = "none"}
 		if id == "police":
-			outfit = {uniform = true, hat = "police"}
+			outfit = {uniform = true, hat = "police", gender = "male"}
 		var npc_name: String = {"bauhaus": "Bauhaus-Verkäufer", "super": "Kassiererin", "gun": "Büchsenmacher", "butcher": "Fleischer Franz", "police": "Polizeiinspektion"}[id]
 		if sn != null:
 			var door_local := Vector3(2.0, 0.0, 3.35) if id == "butcher" else (Vector3(0.0, 0.0, 2.5) if id == "gun" else Vector3(0, 0, 10.5))
-			_npc_local(sn, npc_name, door_local, 0.0, outfit)
 			if id == "police":
+				_npc_local(sn, npc_name, door_local + Vector3(-0.85, 0.0, 0.0), 0.0, outfit)
+				_npc_local(sn, "Polizistin", door_local + Vector3(0.85, 0.0, 0.0), 0.0, {uniform = true, hat = "police", gender = "female"})
 				I.add(door_local, 3.0, "Polizei: Strafen bezahlen", func(): game.police_desk(), null, sn)
 			else:
+				_npc_local(sn, npc_name, door_local, 0.0, outfit)
 				I.add(door_local, 3.0, Items.SHOP_NAMES[id], func(): game.open_shop(id), null, sn)
 			if id == "butcher":
 				I.add(door_local, 14.0, "Wild von der Ladefläche verkaufen", func(): game.sell_truck_cargo(), func(): game.truck_has_game_near(sn.global_transform * door_local, 14.0), sn)
@@ -609,32 +613,6 @@ func _build_props() -> void:
 	var shell_sn := _get_shop_node("TankstelleShell")
 	if shell_sn != null:
 		_setup_gas_station_node(I, shell_sn, false)
-
-	# Werkstatt
-	var gar_sn: Node3D = garage.get("scene_node", null)
-	if gar_sn != null:
-		_npc_local(gar_sn, "Mechaniker Gust", Vector3(-4.5, 0.0, 2.0), 0.0, {shirt = Color(0.2, 0.3, 0.55), pants = Color(0.2, 0.3, 0.55), hat = "none"})
-		I.add(Vector3(0, 1, 0), 9.0, "Werkstatt: Pickup umbauen", func(): game.open_garage(), func(): return game.truck_near(gar_sn.global_position, 10.0), gar_sn)
-		I.add(Vector3(-4.5, 0.0, 2.0), 3.0, "Mechaniker: Pickup holen / reparieren", func(): game.open_garage(), null, gar_sn)
-	else:
-		var wnode := Node3D.new()
-		wnode.name = "Werkstatt"
-		add_child(wnode)
-		var wp: Vector3 = garage.pos
-		var wy: float = garage.yaw
-		var fwd := Vector3(sin(wy), 0, cos(wy))
-		var rgt := Vector3(fwd.z, 0, -fwd.x)
-		var base_y := world.height_at(wp.x, wp.z) - 0.3
-		var c := Vector3(wp.x, base_y, wp.z)
-		_box(wnode, Vector3(12, 0.3, 12), c + Vector3(0, 0.15, 0), Color(0.6, 0.6, 0.6), true, wy)  # Boden
-		_box(wnode, Vector3(12, 5, 0.4), c - fwd * 6 + Vector3(0, 2.5, 0), Color(0.75, 0.72, 0.68), true, wy)
-		for s in [-1, 1]:
-			_box(wnode, Vector3(0.4, 5, 12), c + rgt * 6 * s + Vector3(0, 2.5, 0), Color(0.75, 0.72, 0.68), true, wy)
-		_box(wnode, Vector3(12.6, 0.4, 12.6), c + Vector3(0, 5.2, 0), Color(0.35, 0.35, 0.38), true, wy)
-		_sign(wnode, "WERKSTATT", Color(0.2, 0.2, 0.25), c + fwd * 6.2 + Vector3(0, 5.8, 0), wy, 7.0)
-		_npc(wnode, "Mechaniker Gust", c + fwd * 2.0 - rgt * 4.5 + Vector3(0, 0.3, 0), wy, {shirt = Color(0.2, 0.3, 0.55), pants = Color(0.2, 0.3, 0.55), hat = "none"})
-		I.add(c + Vector3(0, 1, 0), 9.0, "Werkstatt: Pickup umbauen", func(): game.open_garage(), func(): game.truck_near(c, 10.0))
-		I.add(c + fwd * 2.0 - rgt * 4.5, 3.0, "Mechaniker: Pickup holen / reparieren", func(): game.open_garage())
 
 	# Bauplätze
 	for pl in plots:
@@ -948,147 +926,7 @@ func _build_hub_landmarks(I: Interactions) -> void:
 			rn.add_child(rv_vis)
 			print("Hub [Camper RV]: (%.1f, %.1f) | %.1fm von Gasthaus Pirtscher" % [rp2.x, rp2.y, rp2.distance_to(pub_2d)])
 
-	# 5. Campfire & Wooden Rocking Chair
-	var cf_sn := _get_shop_node("CampfireSpot")
-	if cf_sn != null:
-		var sparks := GPUParticles3D.new()
-		sparks.amount = 16
-		sparks.lifetime = 1.4
-		sparks.position = Vector3(0, 0.5, 0)
-		var spm := ParticleProcessMaterial.new()
-		spm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-		spm.emission_sphere_radius = 0.25
-		spm.direction = Vector3.UP
-		spm.spread = 22.0
-		spm.initial_velocity_min = 0.9
-		spm.initial_velocity_max = 1.8
-		spm.gravity = Vector3(0, 0.2, 0)
-		sparks.process_material = spm
-		var sm := SphereMesh.new()
-		sm.radius = 0.03
-		sm.height = 0.06
-		var smat := StandardMaterial3D.new()
-		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		smat.albedo_color = Color(1.0, 0.933, 0.533)
-		sm.material = smat
-		sparks.draw_pass_1 = sm
-		cf_sn.add_child(sparks)
-		var fire_sfx := AudioStreamPlayer3D.new()
-		fire_sfx.stream = Sfx.campfire()
-		fire_sfx.bus = &"Ambience" if AudioServer.get_bus_index(&"Ambience") >= 0 else &"Master"
-		fire_sfx.unit_size = 4.0
-		fire_sfx.max_distance = 18.0
-		fire_sfx.volume_db = -4.0
-		fire_sfx.autoplay = true
-		cf_sn.add_child(fire_sfx)
-		var chair := cf_sn.find_child("RockingChair", true, false) as Node3D
-		I.add(Vector3(1.6, 0.5, 0), 2.4, "Schaukelstuhl (Sitzen & Schaukeln)", func():
-			var pl = game.get("player")
-			if pl and pl.has_method("knockdown"):
-				pl.sitting = true
-				var cw := cf_sn.global_transform * Vector3(1.6, 0.1, 0)
-				pl.global_position = cw
-				if chair:
-					var tw := create_tween()
-					tw.tween_property(chair, "rotation:x", deg_to_rad(-18.0), 0.55)
-					tw.tween_property(chair, "rotation:x", deg_to_rad(28.0), 0.65)
-					tw.tween_property(chair, "rotation:x", deg_to_rad(-42.0), 0.55)
-					tw.tween_callback(func():
-						pl.sitting = false
-						pl.knockdown(2.0, "Schaukelstuhl gekippt!", Vector3(0, 2.2, 0))
-						var rtw := create_tween()
-						rtw.tween_property(chair, "rotation:x", 0.0, 1.0).set_delay(1.5)
-					)
-				else:
-					pl.sitting = false
-		, null, cf_sn)
-		_log_hub_pos("Campfire & Rocking Chair", Vector2(cf_sn.global_position.x, cf_sn.global_position.z))
-	else:
-		var cfspot := _find_hub_spot(pub_2d, 10.0, 45.0, 2.8, avoid)
-		if not cfspot.is_empty():
-			var cp2: Vector2 = cfspot.pos
-			var cy := world.height_at(cp2.x, cp2.y)
-			var cn := Node3D.new()
-			cn.name = "CampfireSpot"
-			cn.position = Vector3(cp2.x, cy, cp2.y)
-			cn.rotation.y = cfspot.yaw
-			add_child(cn)
-			var cf_vis := AssetLoader.load_model("res://assets/models/props/campfire.glb", 0.6, func() -> Node3D:
-				var fb := Node3D.new()
-				_box(fb, Vector3(1.2, 0.25, 1.2), Vector3(0, 0.1, 0), Color(0.478, 0.510, 0.549), true)
-				_box(fb, Vector3(0.45, 0.65, 0.45), Vector3(0, 0.45, 0), Color(1.0, 0.467, 0.067))  # #FF7711
-				return fb
-			)
-			cn.add_child(cf_vis)
-			var fl := OmniLight3D.new()
-			fl.position = Vector3(0, 0.6, 0)
-			fl.light_color = Color(0.910, 0.416, 0.125)  # #E86A20
-			fl.light_energy = 1.8
-			fl.omni_range = 10.0
-			cn.add_child(fl)
-			var fl_tw := cn.create_tween().set_loops()
-			fl_tw.tween_property(fl, "light_energy", 2.3, 0.18)
-			fl_tw.tween_property(fl, "light_energy", 1.4, 0.22)
-			var sparks := GPUParticles3D.new()
-			sparks.amount = 16
-			sparks.lifetime = 1.4
-			sparks.position = Vector3(0, 0.5, 0)
-			var spm := ParticleProcessMaterial.new()
-			spm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-			spm.emission_sphere_radius = 0.25
-			spm.direction = Vector3.UP
-			spm.spread = 22.0
-			spm.initial_velocity_min = 0.9
-			spm.initial_velocity_max = 1.8
-			spm.gravity = Vector3(0, 0.2, 0)
-			sparks.process_material = spm
-			var sm := SphereMesh.new()
-			sm.radius = 0.03
-			sm.height = 0.06
-			var smat := StandardMaterial3D.new()
-			smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			smat.albedo_color = Color(1.0, 0.933, 0.533)  # #FFEE88
-			sm.material = smat
-			sparks.draw_pass_1 = sm
-			cn.add_child(sparks)
-			var fire_sfx := AudioStreamPlayer3D.new()
-			fire_sfx.stream = Sfx.campfire()
-			fire_sfx.bus = &"Ambience" if AudioServer.get_bus_index(&"Ambience") >= 0 else &"Master"
-			fire_sfx.unit_size = 4.0
-			fire_sfx.max_distance = 18.0
-			fire_sfx.volume_db = -4.0
-			fire_sfx.autoplay = true
-			cn.add_child(fire_sfx)
-			var chair := AssetLoader.load_model("res://assets/models/props/rocking_chair.glb", 1.1, func() -> Node3D:
-				var fb := Node3D.new()
-				_box(fb, Vector3(0.7, 0.12, 0.7), Vector3(0, 0.48, 0), Color(0.549, 0.369, 0.204), true)
-				_box(fb, Vector3(0.7, 0.75, 0.12), Vector3(0, 0.9, -0.3), Color(0.549, 0.369, 0.204), true)
-				_box(fb, Vector3(0.1, 0.12, 1.0), Vector3(-0.3, 0.08, 0), Color(0.361, 0.239, 0.133))
-				_box(fb, Vector3(0.1, 0.12, 1.0), Vector3(0.3, 0.08, 0), Color(0.361, 0.239, 0.133))
-				return fb
-			)
-			chair.position = Vector3(1.6, 0, 0)
-			cn.add_child(chair)
-			var chair_world := cn.to_global(Vector3(1.6, 0.5, 0))
-			I.add(chair_world, 2.4, "Schaukelstuhl (Sitzen & Schaukeln)", func():
-				var pl = game.get("player")
-				if pl and pl.has_method("knockdown"):
-					pl.sitting = true
-					pl.global_position = Vector3(chair_world.x, world.height_at(chair_world.x, chair_world.z) + 0.1, chair_world.z)
-					var tw := create_tween()
-					tw.tween_property(chair, "rotation:x", deg_to_rad(-18.0), 0.55)
-					tw.tween_property(chair, "rotation:x", deg_to_rad(28.0), 0.65)
-					tw.tween_property(chair, "rotation:x", deg_to_rad(-42.0), 0.55)
-					tw.tween_callback(func():
-						pl.sitting = false
-						pl.knockdown(2.0, "Schaukelstuhl gekippt!", Vector3(0, 2.2, 0))
-						var rtw := create_tween()
-						rtw.tween_property(chair, "rotation:x", 0.0, 1.0).set_delay(1.5)
-					)
-			)
-			_log_hub_pos("Campfire & Rocking Chair", cp2)
-
-	# 7. Green 4x4 ATV / Quad Bike am Camp Hub
+	# 7. Golf-Cart am Camp Hub
 	var atv_m := _get_marker("AtvSpawn")
 	if atv_m != null:
 		atv_spawn = {pos = atv_m.global_position, yaw = atv_m.global_rotation.y}
@@ -1344,27 +1182,7 @@ func _build_knockable_village_props() -> void:
 	var holder := Node3D.new()
 	holder.name = "PhysicsProps"
 	add_child(holder)
-	# Ein paar schlafende Kisten & Fässer an der Werkstatt und beim Hub (0 FPS bis Aufprall)
-	if not garage.is_empty():
-		var gp: Vector3 = garage.pos
-		var gy: float = float(garage.yaw)
-		var fwd := Vector3(sin(gy), 0, cos(gy))
-		var rgt := Vector3(fwd.z, 0, -fwd.x)
-		var g_side := gp + rgt * 7.2 + fwd * 2.5
-		holder.add_child(PhysicsProp.make_barrel(world, v3(Vector2(g_side.x, g_side.z)), Color(0.75, 0.18, 0.14)))
-		var g_side2 := g_side + fwd * 0.9 + rgt * 0.3
-		holder.add_child(PhysicsProp.make_barrel(world, v3(Vector2(g_side2.x, g_side2.z)), Color(0.18, 0.36, 0.56)))
-		var g_cr := g_side - fwd * 1.1
-		holder.add_child(PhysicsProp.make_crate(world, v3(Vector2(g_cr.x, g_cr.z)), gy + 0.2))
-		for k in 2:
-			var cone_p := gp + fwd * 8.2 + rgt * (-4.8 if k == 0 else 4.8)
-			holder.add_child(PhysicsProp.make_cone(world, v3(Vector2(cone_p.x, cone_p.z))))
-	if not pub.is_empty():
-		var pp: Vector3 = pub.door
-		var c1 := Vector2(pp.x + 4.8, pp.z + 2.2)
-		holder.add_child(PhysicsProp.make_crate(world, v3(c1), 0.15))
-		var c2 := Vector2(pp.x + 5.7, pp.z + 2.5)
-		holder.add_child(PhysicsProp.make_barrel(world, v3(c2), Color(0.22, 0.42, 0.24)))
+	# Umstoßbare Kisten & Fässer entfernt; Leitkegel bleiben an der Kontrolle.
 
 
 func _add_night_lamp(parent: Node3D, pos: Vector3, col: Color, light_range: float, energy: float, with_pole := false, fade_begin := 45.0) -> void:

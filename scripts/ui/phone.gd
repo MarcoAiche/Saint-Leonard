@@ -55,7 +55,6 @@ static func open(game: Node, app := "home") -> void:
 		"msg": _messages(body)
 		"jobs": _jobs(game, body)
 		"photos": _photos(body)
-		"cams": _cams(body)
 		"friends": _friends(game, body)
 		"settings": _settings(game, body)
 
@@ -77,11 +76,10 @@ static func _home(game: Node, body: VBoxContainer) -> void:
 		Menus.close_all(game.hud)
 		game.take_photo())
 	_btn(body, "Fotos (%d)" % GameState.photos.size(), func(): open(game, "photos"))
-	_btn(body, "Wildkameras", func(): open(game, "cams"))
 	_btn(body, "Karte", func():
 		Menus.close_all(game.hud)
 		game.hud.toggle_map())
-	_btn(body, "Pannenhilfe ($250)", func():
+	_btn(body, "Pannenhilfe & Reparatur ($250)", func():
 		if GameState.pay(250):
 			game.tow_truck_to_player()
 			Menus.close_all(game.hud)

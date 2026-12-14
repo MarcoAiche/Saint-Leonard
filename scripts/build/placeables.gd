@@ -114,7 +114,7 @@ static func _try_load_glb(type: String) -> Node3D:
 	if not ResourceLoader.exists(glb_path):
 		return null
 	var target_heights := {
-		still = 1.6, still_pot = 1.4, bottling_table = 1.0, stand = 4.9, trailcam = 1.2, campfire = 1.0,
+		still = 1.6, still_pot = 1.4, bottling_table = 1.0, campfire = 1.0,
 		cannon = 0.95,
 		moonshine_keg = 0.48, empty_keg = 0.48, moonshine = 0.30, empty_bottle = 0.30,
 	}
@@ -330,25 +330,6 @@ static func model(type: String) -> Node3D:
 					n.add_child(b_vis)
 				else:
 					cyl(n, 0.045, 0.22, Vector3(0.18 + k * 0.18, 0.93, -0.08 + (k % 2) * 0.16), Color(0.84, 0.93, 0.96))
-		"stand":
-			for p in [Vector3(-0.9, 0, -0.9), Vector3(0.9, 0, -0.9), Vector3(-0.9, 0, 0.9), Vector3(0.9, 0, 0.9)]:
-				box(n, Vector3(0.14, 4.0, 0.14), p * 0.9 + Vector3(0, 2.0, 0), WOOD, Vector3(-p.z * 0.06, 0, p.x * 0.06), true)
-			box(n, Vector3(1.9, 0.1, 1.9), Vector3(0, 3.5, 0), WOOD, Vector3.ZERO, true)
-			box(n, Vector3(1.9, 0.6, 0.08), Vector3(0, 3.85, 0.95), WOOD)
-			for s in [-1, 1]:
-				box(n, Vector3(0.08, 0.6, 1.9), Vector3(0.95 * s, 3.85, 0), WOOD)
-			box(n, Vector3(2.1, 0.08, 2.1), Vector3(0, 4.9, 0), DARK_WOOD, Vector3(0.12, 0, 0))
-			for s in [-1, 1]:
-				box(n, Vector3(0.08, 1.4, 0.08), Vector3(0.9 * s, 4.2, -0.9), WOOD)
-			# Leiter
-			for s in [-0.25, 0.25]:
-				box(n, Vector3(0.06, 3.7, 0.06), Vector3(s, 1.8, -1.35), WOOD, Vector3(-0.25, 0, 0))
-			for k in 8:
-				box(n, Vector3(0.55, 0.05, 0.05), Vector3(0, 0.3 + k * 0.42, -1.4 + k * 0.105), WOOD)
-		"trailcam":
-			box(n, Vector3(0.1, 1.2, 0.1), Vector3(0, 0.6, 0), DARK_WOOD)
-			box(n, Vector3(0.2, 0.28, 0.14), Vector3(0, 1.1, 0.1), Color(0.25, 0.32, 0.2))
-			cyl(n, 0.05, 0.04, Vector3(0, 1.12, 0.18), Color(0.05, 0.05, 0.05)).rotation.x = PI / 2
 		"campfire":
 			for k in 8:
 				var a := TAU * k / 8.0

@@ -64,7 +64,6 @@ func setup(w: WorldBuilder, full_map := false) -> void:
 			var sp: Vector3 = lm.shops[id].door
 			_marks.append([Vector2(sp.x, sp.z), Landmarks.SHOP_SIGNS[id][1], Landmarks.SHOP_SIGNS[id][0].left(1), Items.SHOP_NAMES.get(id, "Polizei")])
 		_marks.append([Vector2(lm.gas.pos.x, lm.gas.pos.z), Color(0.1, 0.5, 0.25), "T", "Tankstelle"])
-		_marks.append([Vector2(lm.garage.pos.x, lm.garage.pos.z), Color(0.25, 0.25, 0.3), "W", "Werkstatt"])
 		if not lm.dealer.is_empty():
 			_marks.append([Vector2(lm.dealer.pos.x, lm.dealer.pos.z), Color(0.14, 0.36, 0.78), "A", "Autohaus Villach"])
 		_marks.append([Vector2(lm.pub.pos.x, lm.pub.pos.z), Color(1, 0.6, 0.1), "G", "Gasthaus Pirtscher"])

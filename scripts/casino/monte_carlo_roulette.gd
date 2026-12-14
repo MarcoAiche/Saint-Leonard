@@ -380,6 +380,7 @@ static func open(casino: Node) -> void:
 
 	var state := {
 		selected_chip = 25,
+		all_in = false,
 		bets = {},
 		history_stack = [],
 		prev_bets = prev_saved,
@@ -1056,6 +1057,12 @@ static func open(casino: Node) -> void:
 		tray_hb.add_child(cb)
 		chip_btns[cv] = cb
 
+	var btn_all_in := _btn("ALL IN", C_MAHOGANY, C_GOLD_BRIGHT, C_GOLD_TRIM, 2, 999, 12, 8)
+	btn_all_in.custom_minimum_size = Vector2(70, 42)
+	btn_all_in.add_theme_font_override("font", _get_mono())
+	btn_all_in.add_theme_font_size_override("font_size", 11)
+	tray_hb.add_child(btn_all_in)
+
 	# Right: Action buttons (bet controls vs results controls)
 	var act_hb := HBoxContainer.new()
 	act_hb.add_theme_constant_override("separation", 6)
@@ -1105,7 +1112,7 @@ static func open(casino: Node) -> void:
 		var locked: bool = (state.view == "lock" or state.view == "spin")
 		for cv in CHIPS:
 			var cb: Button = chip_btns[cv]
-			var sel: bool = int(cv) == int(state.selected_chip)
+			var sel: bool = (not bool(state.all_in)) and int(cv) == int(state.selected_chip)
 			cb.disabled = locked
 			var sz := 46 if sel else 40
 			cb.custom_minimum_size = Vector2(sz, sz)
@@ -1125,6 +1132,18 @@ static func open(casino: Node) -> void:
 			cb.add_theme_color_override("font_color", fg)
 			cb.add_theme_color_override("font_hover_color", fg)
 			cb.add_theme_color_override("font_disabled_color", fg)
+		var all_sel: bool = bool(state.all_in)
+		btn_all_in.disabled = locked or GameState.money <= 0
+		var ai_bg := C_GOLD_TRIM if all_sel else C_MAHOGANY
+		var ai_fg := C_CHARCOAL if all_sel else C_GOLD_BRIGHT
+		var ai_brd := C_GOLD_BRIGHT if all_sel else C_GOLD_TRIM
+		var ai_bw := 3 if all_sel else 2
+		btn_all_in.add_theme_stylebox_override("normal", _box(ai_bg, ai_brd, ai_bw, 999, 12, 8))
+		btn_all_in.add_theme_stylebox_override("hover", _box(ai_bg.lightened(0.1), C_GOLD_BRIGHT, ai_bw, 999, 12, 8))
+		btn_all_in.add_theme_stylebox_override("pressed", _box(ai_bg.darkened(0.1), C_GOLD_BRIGHT, ai_bw, 999, 12, 8))
+		btn_all_in.add_theme_color_override("font_color", ai_fg)
+		btn_all_in.add_theme_color_override("font_hover_color", ai_fg)
+		btn_all_in.add_theme_color_override("font_pressed_color", ai_fg)
 
 	var refresh_table_spots := func() -> void:
 		for bid in spot_widgets:
@@ -1459,8 +1478,15 @@ static func open(casino: Node) -> void:
 		cb.pressed.connect(func():
 			if state.view == "lock" or state.view == "spin":
 				return
+			state.all_in = false
 			state.selected_chip = cv
 			refresh_chip_tray.call())
+
+	btn_all_in.pressed.connect(func():
+		if state.view == "lock" or state.view == "spin" or GameState.money <= 0:
+			return
+		state.all_in = not bool(state.all_in)
+		refresh_chip_tray.call())
 
 	for bid in spot_widgets:
 		var w: Dictionary = spot_widgets[bid]
@@ -1481,10 +1507,12 @@ static func open(casino: Node) -> void:
 		btn.pressed.connect(func():
 			if state.view != "table":
 				return
-			var chip_amt := int(state.selected_chip)
-			if not GameState.pay(chip_amt):
+			var chip_amt := GameState.money if bool(state.all_in) else int(state.selected_chip)
+			if chip_amt <= 0 or not GameState.pay(chip_amt):
 				game.hud.toast("Zu wenig Geld!")
 				return
+			if bool(state.all_in):
+				state.all_in = false
 			state.bets[bid] = int(state.bets.get(bid, 0)) + chip_amt
 			state.history_stack.append({bid = bid, amount = chip_amt})
 			if state.sound:

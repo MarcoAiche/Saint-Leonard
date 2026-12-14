@@ -54,7 +54,7 @@ func setup(g: Node, w: WorldBuilder, lm: Landmarks) -> void:
 		var pos := Vector2(cp.x, cp.z) + side * 6.0
 		checkpoint_car.place_at(Vector3(pos.x, 0, pos.y), Vector3(cd.x, 0, cd.y))
 		checkpoint_car.mode = PoliceCar.Mode.PARKED
-		var officer := Npc.new("Polizei", {uniform = true, hat = "police"})
+		var officer := Npc.new("Polizei", {uniform = true, hat = "police", gender = "female"})
 		add_child(officer)
 		var op := Vector2(cp.x, cp.z) + side * 3.0 + cd * 3.0
 		officer.global_position = Vector3(op.x, world.height_at(op.x, op.y), op.y)
@@ -197,7 +197,7 @@ func _confiscate_explosion_remains(pos: Vector3) -> void:
 				Net.request_remove(int(pe.uid))
 				removed += 1
 	for keg in get_tree().get_nodes_in_group("carryable_keg"):
-		if keg is Node3D and keg.get_parent() != game.car and keg.get_parent() != game.trailer and (keg as Node3D).global_position.distance_to(pos) <= 15.0:
+		if keg is Node3D and keg.get_parent() != game.car and (keg as Node3D).global_position.distance_to(pos) <= 15.0:
 			if game.player.carrying == keg:
 				game.player.carrying = null
 			keg.queue_free()

@@ -247,18 +247,6 @@ static func gunshot_weapon(slot: String) -> AudioStreamWAV:
 	var key := "gun_" + slot
 	if _cache.has(key):
 		return _cache[key]
-	if slot == "plasma_blaster":
-		var n := int(RATE * 0.28)
-		var s := PackedFloat32Array()
-		s.resize(n)
-		var ph := 0.0
-		for i in n:
-			var t := float(i) / RATE
-			var freq := lerpf(1650.0, 260.0, minf(1.0, t / 0.22))
-			ph += TAU * freq / RATE
-			s[i] = (sin(ph) * 0.65 + sin(ph * 2.5) * 0.25) * exp(-t * 10.0)
-		_cache[key] = _wav(s)
-		return _cache[key]
 	if slot == "bazooka":
 		var n := int(RATE * 0.65)
 		var s := PackedFloat32Array()

@@ -8,7 +8,6 @@ const CHAPTERS := [
 	{title = "Kapitel 1: Ankommen", goals = [
 		["talk", "Sprich mit Wirt Sepp vor dem Gasthaus Pirtscher"],
 		["sold_meat", "Erlege ein Reh und verkaufe das Fleisch bei der Fleischerei in der Stadt"],
-		["mud_tires", "Lass in der Werkstatt Geländereifen einbauen"],
 		["house", "Kauf dir im Bauhaus ein Starterhaus für Saint Leonard"],
 	]},
 	{title = "Kapitel 2: Der geheime Kessel", goals = [
@@ -26,7 +25,7 @@ const CHAPTERS := [
 	]},
 ]
 const STORY_TEXT := [
-	"\"Servus! Schön, dass wieder wer Junger nach Saint Leonard zieht. Aber ich sag's dir ehrlich: Das Gasthaus ist pleite. Der Inspektor aus der Stadt will zusperren. Wenn du mir hilfst, hilf ich dir. Schau, dass du Fuß fasst: Geh jagen, verkauf das Fleisch beim Franz in der Stadt, mach deinen Pickup geländetauglich und kauf dir ein Häusl.\"",
+	"\"Servus! Schön, dass wieder wer Junger nach Saint Leonard zieht. Aber ich sag's dir ehrlich: Das Gasthaus ist pleite. Der Inspektor aus der Stadt will zusperren. Wenn du mir hilfst, hilf ich dir. Schau, dass du Fuß fasst: Geh jagen, verkauf das Fleisch beim Franz in der Stadt und kauf dir ein Häusl.\"",
 	"\"Du hast dich gut eingelebt! Jetzt brauch ich was Stärkeres für die Gäste. Bau dir einen Brennkessel, irgendwo tief im Wald, wo keiner schaut. Und pass auf: Wenn der Kessel zu heiß wird, kracht's, und dann ist die Polizei da.\"",
 	"\"Die Leut' reden nur noch von meinem Schnaps! Jetzt fehlt nur noch eins: Oben in den Bergen soll ein Riesenhirsch stehen. So ein Geweih an der Wand, und wir machen ein Fest, das die ganze Stadt sieht. Aber Vorsicht, der Inspektor schickt die Polizei.\"",
 ]
@@ -355,11 +354,11 @@ func _refresh_side_npcs() -> void:
 						else:
 							game.hud.toast("Du brauchst einen Reservekanister (Tankstelle)"), null, holder)
 				else:
-					game.interactions.add(Vector3(3, 0, 0), 9.0, "Mit der Seilwinde rausziehen", func():
-						if game.truck_near(holder.global_position, 25.0) and GameState.truck.upgrades.has("winch"):
+					game.interactions.add(Vector3(3, 0, 0), 9.0, "Mit dem Pickup rausziehen", func():
+						if game.truck_near(holder.global_position, 25.0):
 							_finish_job(job)
 						else:
-							game.hud.toast("Pickup mit Seilwinde in die Nähe bringen (Werkstatt: Seilwinde)"), null, holder)
+							game.hud.toast("Pickup in die Nähe bringen"), null, holder)
 			"dare":
 				var hut := Node3D.new()
 				holder.add_child(hut)

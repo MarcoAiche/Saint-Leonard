@@ -53,11 +53,17 @@ static func draw_icon(c: CanvasItem, r: Rect2, id: String) -> void:
 		"tusks":
 			for side in [-1, 1]:
 				c.draw_arc(cx + Vector2(side * s * 0.12, 0), s * 0.25, PI * 0.5, PI * 1.3 if side < 0 else -PI * 0.3, 10, Color(0.95, 0.93, 0.85), 3.0)
-		"ammo":
+		"ammo", "ammo_pistol", "ammo_shotgun", "ammo_ak", "ammo_sniper":
 			c.draw_rect(Rect2(cx - Vector2(s * 0.4, s * 0.1), Vector2(s * 0.8, s * 0.45)), Color(0.35, 0.45, 0.3))
 			for k in 4:
 				var x := cx.x - s * 0.3 + k * s * 0.2
 				c.draw_rect(Rect2(x - s * 0.05, cx.y - s * 0.42, s * 0.1, s * 0.34), Color(0.85, 0.7, 0.3))
+		"rocket":
+			c.draw_rect(Rect2(cx - Vector2(s * 0.35, s * 0.1), Vector2(s * 0.55, s * 0.2)), Color(0.28, 0.42, 0.22))
+			c.draw_rect(Rect2(cx + Vector2(s * 0.2, -s * 0.12), Vector2(s * 0.2, s * 0.24)), Color(0.75, 0.2, 0.16))
+		"cannonball":
+			c.draw_circle(cx, s * 0.34, Color(0.2, 0.21, 0.24))
+			c.draw_circle(cx - Vector2(s * 0.1, s * 0.1), s * 0.08, Color(0.45, 0.46, 0.5))
 		"sugar", "grain", "yeast", "fruit":
 			var col2: Color = {sugar = Color(0.95, 0.95, 0.95), grain = Color(0.8, 0.7, 0.45), yeast = Color(0.9, 0.85, 0.6), fruit = Color(0.85, 0.3, 0.2)}[id]
 			if id == "fruit":

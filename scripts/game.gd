@@ -41,8 +41,6 @@ var house_nodes := {}  # Bauplatz -> Node3D
 var remote_players := {}  # peer id -> RemotePlayer
 var remote_trucks := {}  # peer id -> Truck
 var remote_police := {}  # peer id -> Array[PoliceCar]
-var trailer: Trailer  # eigener Anhänger (falls gekauft)
-var remote_trailers := {}  # peer id -> Trailer
 var net_stats := {}  # Zähler für Tests: empfangene Effekte, Stimme
 var _placing := ""
 var _ghost: Node3D
@@ -211,12 +209,8 @@ func _return_to_menu() -> void:
 				v.reset_physics_interpolation()
 			else:
 				v.queue_free()
-	if trailer and is_instance_valid(trailer):
-		interactions.remove_node(trailer)
-		trailer.queue_free()
 	car = null
 	atv = null
-	trailer = null
 	if rig and is_instance_valid(rig):
 		rig.queue_free()
 	rig = null
@@ -587,13 +581,6 @@ func _start_game() -> void:
 		car.set_meta("_cargo_lost_connected", true)
 		car.cargo_lost.connect(func(_n): hud.toast("Ladung verloren! (Spanngurte im Bauhaus)", 3.0))
 	interactions.add(Vector3(0, 0.5, 0), 3.2, "Fahrzeug aufstellen [E]", func(): car.respawn_safe(fb_car_pos, fb_car_yaw), func(): seat == "" and car.global_basis.y.y < 0.65, car)
-	if GameState.truck.get("trailer", false):
-		_spawn_trailer()
-		var tl_saved: Dictionary = GameState.vehicles_state.get("trailer", {})
-		var tl_pos := GameState._v3_from_arr(tl_saved.get("pos", null))
-		if tl_pos.is_finite() and trailer:
-			trailer.global_transform = world.find_safe_spawn_transform(tl_pos, float(tl_saved.get("rot", fb_car_yaw)), car.global_position - car.global_basis.z * 7.0, car.rotation.y, 0.8, [trailer.get_rid()])
-			trailer.reset_physics_interpolation()
 
 	rig = CameraRig.new()
 	rig.name = "Kamera"
@@ -726,11 +713,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			car.set_lights(not car.lights_on)
 		elif seat == "":
 			player.hand.toggle_flashlight()
-	elif seat == "" and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_T:
-		if _near_car_bed() and (GameState.has("tarp") or car.tarp_on):
-			car.set_tarp(not car.tarp_on)
-			hud.toast("Ladeflächen-Plane aufgezogen (Schmuggel-Schutz)" if car.tarp_on else "Plane abgezogen", 2.5)
-			return
 	elif OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
 		_debug_give_test_kit()
 		return
@@ -752,7 +734,7 @@ func _debug_give_test_kit() -> void:
 	GameState.add_money(5000)
 	var kit := [
 		["still_pot", 1], ["still_condenser", 1], ["bottling_table", 1],
-		["mash", 3], ["firewood", 3], ["empty_keg", 1], ["empty_bottle", 10], ["tarp", 1],
+		["mash", 3], ["firewood", 3], ["empty_keg", 1], ["empty_bottle", 10],
 	]
 	var skipped: Array[String] = []
 	for item in kit:
@@ -802,18 +784,17 @@ func _debug_cycle_teleport() -> void:
 
 func _foot_input(event: InputEvent) -> void:
 	var slot_labels := {
-		sniper = "Scharfschützengewehr",
+		bolt_action = "Jagdgewehr (Hunting Rifle)",
 		pistol = "Pistole",
 		shotgun = "Schrotflinte",
-		bolt_action = "Jagdgewehr (Bolt-Action)",
+		sniper = "Schweres Scharfschützengewehr",
 		assault_rifle = "AK-47 Sturmgewehr",
-		lmg = "LMG Maschinengewehr",
 		bazooka = "Bazooka / RPG",
-		plasma_blaster = "Alien Plasma Blaster",
+		binoculars = "Fernglas",
 		none = "Hände frei",
 	}
 	if event.is_action_pressed("slot_1"):
-		_select_slot("sniper", slot_labels.sniper)
+		_select_slot("bolt_action", slot_labels.bolt_action)
 	elif event.is_action_pressed("slot_2"):
 		_select_slot("pistol", slot_labels.pistol)
 	elif event.is_action_pressed("slot_3"):
@@ -821,17 +802,15 @@ func _foot_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("slot_4"):
 		_select_slot("shotgun", slot_labels.shotgun)
 	elif event.is_action_pressed("slot_5"):
-		_select_slot("bolt_action", slot_labels.bolt_action)
+		_select_slot("sniper", slot_labels.sniper)
 	elif event.is_action_pressed("slot_6"):
-		_select_slot("lmg", slot_labels.lmg)
-	elif event.is_action_pressed("slot_7"):
 		_select_slot("bazooka", slot_labels.bazooka)
-	elif event.is_action_pressed("slot_8"):
-		_select_slot("plasma_blaster", slot_labels.plasma_blaster)
+	elif event.is_action_pressed("slot_7"):
+		_select_slot("binoculars", slot_labels.binoculars)
 	elif event.is_action_pressed("slot_9"):
 		_select_slot("none", slot_labels.none)
 	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and rig.first_person and not player.hand.aiming:
-		var order := ["sniper", "pistol", "assault_rifle", "shotgun", "bolt_action", "lmg", "bazooka", "plasma_blaster", "none"].filter(func(s): return s == "none" or GameState.has(s))
+		var order := ["bolt_action", "pistol", "assault_rifle", "shotgun", "sniper", "bazooka", "binoculars", "none"].filter(func(s): return s == "none" or GameState.has(s))
 		var i: int = order.find(player.hand.slot)
 		var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
 		var nxt: String = order[(i + step + order.size()) % order.size()]
@@ -874,12 +853,6 @@ func _sync_state_for_save() -> void:
 			pos = [atv.global_position.x, atv.global_position.y, atv.global_position.z],
 			rot = atv.rotation.y,
 		}
-	if trailer and is_instance_valid(trailer):
-		vs["trailer"] = {
-			pos = [trailer.global_position.x, trailer.global_position.y, trailer.global_position.z],
-			rot = trailer.rotation.y,
-			hitched = trailer.towed_by != null,
-		}
 	GameState.vehicles_state = vs
 	var da := []
 	for node in get_tree().get_nodes_in_group("carcass"):
@@ -912,8 +885,6 @@ func _vehicle_input(event: InputEvent) -> void:
 		Net.fx("horn", veh.global_position)
 	elif event.is_action_pressed("radio"):
 		hud.toast(veh.next_station())
-	elif event.is_action_pressed("winch"):
-		hud.toast(veh.toggle_winch(), 3.0)
 
 
 func _on_pause_shortcut(kind: String) -> void:
@@ -964,9 +935,6 @@ func _on_dev_map_action(kind: String) -> void:
 				dev_teleport_to(Vector2(p.x, p.z))
 		"tp_pub":
 			var p: Vector3 = landmarks.pub.door
-			dev_teleport_to(Vector2(p.x, p.z))
-		"tp_garage":
-			var p: Vector3 = landmarks.garage.bay
 			dev_teleport_to(Vector2(p.x, p.z))
 		"tp_gas":
 			var p: Vector3 = landmarks.gas.pos
@@ -1032,12 +1000,6 @@ func _near_car_bed() -> bool:
 	return _car_door_dist() >= d_bed
 
 
-func _near_trailer_bed() -> bool:
-	if not is_instance_valid(trailer):
-		return false
-	return Vector2(trailer.global_position.x - player.global_position.x, trailer.global_position.z - player.global_position.z).length() <= 3.0
-
-
 func _interact() -> void:
 	if sitting:
 		if casino.at_poker:
@@ -1046,12 +1008,6 @@ func _interact() -> void:
 		return
 	if seat != "":
 		exit_vehicle()
-		return
-	if player.on_stand:
-		var st := player.on_stand
-		player.on_stand = null
-		player.global_position = st.global_transform * Vector3(0, 0.2, -2.2)
-		player.reset_physics_interpolation()
 		return
 	if player.carrying:
 		_drop_carried()
@@ -1082,8 +1038,6 @@ func _update_interaction() -> String:
 		return "[F] Aufstehen" + (" und auszahlen   (Pokertisch: Esc schließt das Fenster)" if casino.at_poker else "")
 	if seat != "":
 		return "[F] Aussteigen"
-	if player.on_stand:
-		return "[F] Vom Hochstand steigen"
 	if player.carrying:
 		if car.global_position.distance_to(player.global_position) < 5.0 and not car.get_cargo_slots().is_empty():
 			return "[G] Auf die Ladefläche laden   [F] Ablegen"
@@ -1103,15 +1057,7 @@ func _update_interaction() -> String:
 	if _near_car_bed():
 		_current_interaction = {action = func(): _toggle_straps(car)}
 		var txt := "[F] Spanngurte lösen" if car.strapped else "[F] Spanngurte anbringen"
-		if GameState.has("tarp") or car.tarp_on:
-			txt += "   [T] Plane abziehen" if car.tarp_on else "   [T] Plane aufziehen"
 		if not car.cargo.is_empty():
-			txt += "   [G] Abladen"
-		return txt
-	if _near_trailer_bed():
-		_current_interaction = {action = func(): _toggle_straps(trailer)}
-		var txt := "[F] Spanngurte lösen" if trailer.strapped else "[F] Spanngurte anbringen"
-		if not trailer.cargo.is_empty():
 			txt += "   [G] Abladen"
 		return txt
 	# Kadaver
@@ -1122,7 +1068,7 @@ func _update_interaction() -> String:
 	if keg:
 		return "[G] %s aufheben / tragen" % Items.display(str(keg.get_meta("kind", "moonshine_keg")))
 	if atv and player.global_position.distance_to(atv.global_position) < ENTER_DISTANCE:
-		return "[F] ATV fahren / Einsteigen"
+		return "[F] Golf-Cart fahren / Einsteigen"
 	if door_d < 2.2:
 		var t := "[F] Einsteigen"
 		if not car.cargo.is_empty():
@@ -1138,7 +1084,7 @@ func _nearest_carcass(r: float) -> Carcass:
 	var best: Carcass = null
 	var bd := r
 	for c in get_tree().get_nodes_in_group("carcass"):
-		if c.carried or (car and c in car.cargo) or (trailer and c in trailer.cargo):
+		if c.carried or (car and c in car.cargo):
 			continue
 		var d: float = c.global_position.distance_to(player.global_position)
 		if d < bd:
@@ -1152,7 +1098,7 @@ func _nearest_keg(max_dist: float) -> Node3D:
 	var bd := max_dist
 	for node in get_tree().get_nodes_in_group("carryable_keg"):
 		var k := node as Node3D
-		if k == null or k == player.carrying or (car and k in car.cargo) or (trailer and k in trailer.cargo):
+		if k == null or k == player.carrying or (car and k in car.cargo):
 			continue
 		var d := k.global_position.distance_to(player.global_position)
 		if d < bd:
@@ -1169,32 +1115,6 @@ func _set_keg_carry_offset(keg: Node3D, on: bool) -> void:
 
 
 func _cargo_action() -> void:
-	if trailer and player.carrying and trailer.global_position.distance_to(player.global_position) < 3.5 and trailer.has_space():
-		var tn := player.carrying
-		player.carrying = null
-		if tn.is_in_group("carryable_keg"):
-			_set_keg_carry_offset(tn, false)
-		trailer.load_cargo(tn)
-		if tn is Carcass:
-			Net.carcass_removed((tn as Carcass).net_id)
-		hud.toast("Auf den Anhänger geladen")
-		return
-	if trailer and not player.carrying and _nearest_carcass(2.8) == null and _nearest_keg(2.8) == null and trailer.global_position.distance_to(player.global_position) < 3.5 and not trailer.cargo.is_empty():
-		var un := trailer.unload_last()
-		if un.get_parent() != self:
-			if un.get_parent():
-				un.get_parent().remove_child(un)
-			add_child(un)
-		un.scale = Vector3.ONE
-		if un is Carcass or un.is_in_group("carryable_keg"):
-			if un is Carcass:
-				(un as Carcass).set_carried(true)
-			elif un.is_in_group("carryable_keg"):
-				_set_keg_carry_offset(un, true)
-			player.carrying = un
-		else:
-			un.global_position = player.global_position + player.facing * 1.5
-		return
 	if player.carrying:
 		if car.global_position.distance_to(player.global_position) < 5.0 and car.has_space():
 			var n := player.carrying
@@ -1281,9 +1201,6 @@ func _harvest(c: Carcass) -> void:
 	if c.species == "legend":
 		missions.event("legend_killed")
 	hud.toast("Ausgenommen: " + ", ".join(parts), 3.5)
-	var trophy := TrophyBoard.record(c.species, c.male, c.net_id)
-	if trophy != "":
-		GameState.notify("Wirt Sepp", trophy)
 	Net.carcass_removed(c.net_id)
 	c.queue_free()
 
@@ -1332,8 +1249,6 @@ func exit_vehicle() -> void:
 		t.driving = false
 		if t is ATV:
 			(t as ATV).set_rider(false)
-		if t is Truck:
-			(t as Truck).winching = false
 	var side := -1.0 if seat == "passenger" else 1.0
 	var p := t.global_position + t.global_basis.x * 2.2 * side
 	if seat.begins_with("bed"):
@@ -1355,8 +1270,7 @@ func exit_vehicle() -> void:
 	driving = false
 	rig.set_target(player, 1.65, 5.0, false, _foot_fp)
 	hud.set_driving(false)
-	if GameState.has("sniper"):
-		player.hand.select("sniper")
+	player.hand.select("none")
 
 
 func truck_near(p: Vector3, r: float) -> bool:
@@ -1364,10 +1278,6 @@ func truck_near(p: Vector3, r: float) -> bool:
 
 
 func truck_has_game_near(p: Vector3, r: float) -> bool:
-	if trailer and trailer.global_position.distance_to(p) < r:
-		for n in trailer.cargo:
-			if n is Carcass:
-				return true
 	if not truck_near(p, r):
 		return false
 	for n in car.cargo:
@@ -1432,7 +1342,6 @@ func _process_butcher_dropzones(dt: float) -> void:
 			c.remove_from_group("carcass")
 			var val := c.sell_value()
 			var cname := c.display_name()
-			TrophyBoard.record(c.species, c.male, c.net_id)
 			Net.carcass_removed(c.net_id)
 			c.queue_free()
 			GameState.add_money(val)
@@ -1473,8 +1382,6 @@ func sell_truck_cargo() -> void:
 			Net.carcass_removed(c.net_id)
 			c.queue_free()
 	var holders: Array = [car]
-	if trailer:
-		holders.append(trailer)
 	for h in holders:
 		for n in h.cargo.duplicate():
 			if n is Carcass:
@@ -1525,12 +1432,6 @@ func use_jerrycan() -> void:
 		hud.toast("20 l nachgefüllt")
 
 
-func tow_truck_to_garage() -> void:
-	var bay: Vector3 = landmarks.garage.bay
-	car.place_at(bay, Vector3(sin(landmarks.garage.yaw), 0, cos(landmarks.garage.yaw)))
-	hud.toast("Der Pickup steht vor der Werkstatt")
-
-
 func tow_truck_to_player() -> void:
 	var p := player.global_position + player.facing * 6.0
 	var info := world.road_info(Vector2(p.x, p.z), 60.0)
@@ -1538,42 +1439,16 @@ func tow_truck_to_player() -> void:
 		p = Vector3(info.pos.x, 0, info.pos.y)
 	car.place_at(p, Vector3(info.dir.x, 0, info.dir.y) if info.tier != 0 else player.facing)
 	GameState.truck.fuel = maxf(float(GameState.truck.fuel), 10.0)
-	hud.toast("Pannenhilfe: Pickup steht bereit (10 l im Tank)")
+	GameState.truck.damage = 0.0
+	car.broken = false
+	hud.toast("Pannenhilfe: Fahrzeug repariert & bereit (10 l im Tank)")
 
 
-# ------------------------------------------------------------------ Läden, Werkstatt, Häuser
+# ------------------------------------------------------------------ Läden, Häuser
 
 func open_shop(id: String) -> void:
 	missions.event("shop_open", {id = id})
 	Menus.shop(self, id)
-
-
-## Eigenen Anhänger hinter den Pickup stellen
-func _spawn_trailer() -> void:
-	if trailer:
-		return
-	trailer = Trailer.new()
-	trailer.name = "Anhaenger"
-	trailer.world = world
-	trailer.process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_child(trailer)
-	var back: Vector3 = car.global_position - car.global_basis.z * 7.0
-	back.y = world.height_at(back.x, back.z) + 0.8
-	trailer.global_transform = Transform3D(car.global_basis.orthonormalized(), back)
-	trailer.reset_physics_interpolation()
-	trailer.cargo_lost.connect(func(_n): hud.toast("Ladung vom Anhänger gefallen! (Spanngurte)", 3.0))
-	interactions.add(Trailer.HITCH + Vector3(0, 0.4, 0), 3.0, func(): return "Anhänger abkuppeln" if trailer.towed_by else "Anhänger ankuppeln",
-		func(): _toggle_hitch(), func(): seat == "" and (trailer.towed_by != null or trailer.can_couple(car)), trailer)
-
-
-func _toggle_hitch() -> void:
-	if trailer.towed_by:
-		trailer.uncouple()
-		hud.toast("Anhänger abgekuppelt", 1.5)
-	elif trailer.can_couple(car):
-		trailer.couple(car)
-		Sfx.play_3d(trailer, Sfx.door(), -2.0, 1.4)
-		hud.toast("Anhänger angekuppelt", 1.5)
 
 
 func _toggle_straps(v: Node3D) -> void:
@@ -1583,28 +1458,11 @@ func _toggle_straps(v: Node3D) -> void:
 
 
 func on_bought(item: String, _shop: String) -> void:
-	if item == "trailer":
-		GameState.take("trailer")
-		if GameState.truck.get("trailer", false):
-			GameState.add_money(int(Items.info("trailer").price))
-			hud.toast("Du hast schon einen Anhänger")
-			return
-		GameState.truck.trailer = true
-		_spawn_trailer()
-		set_waypoint(Vector2(trailer.global_position.x, trailer.global_position.z))
-		hud.toast("Der Anhänger steht hinter deinem Pickup", 3.0)
-		return
 	missions.event("bought", {id = item})
-	if item in ["sniper", "pistol", "assault_rifle"]:
-		player.hand.select(item)
 
 
 func on_sold(item: String, n: int, _shop: String) -> void:
 	missions.event("sold", {id = item, n = n})
-
-
-func open_garage() -> void:
-	Menus.garage(self)
 
 
 func open_dealer(initial_id := "") -> void:
@@ -1650,9 +1508,6 @@ func switch_active_vehicle(vid: String, spawn_pos := Vector3.INF, spawn_yaw := 0
 	if seat != "":
 		exit_vehicle()
 	var new_spec := VehicleCatalog.get_spec(vid)
-	if trailer and trailer.towed_by == car and not bool(new_spec.get("has_hitch", false)):
-		trailer.uncouple()
-		hud.toast("Anhänger abgekuppelt (keine Kupplung an diesem Fahrzeug)", 2.5)
 	var max_slots: int = (new_spec.get("cargo_slots", []) as Array).size()
 	while car.cargo.size() > max_slots:
 		var dropped := car.unload_last()
@@ -1851,19 +1706,7 @@ func wear(id: String) -> void:
 
 
 func decorate_pub_trophy() -> void:
-	var t := Placeables.model("trophy")
-	add_child(t)
-	var door: Vector3 = landmarks.pub.door
-	var pubp: Vector3 = landmarks.pub.pos
-	var out := (door - pubp)
-	out.y = 0
-	out = out.normalized()
-	t.global_position = door + Vector3.UP * 3.2 - out * 0.1
-	t.scale = Vector3.ONE * 2.5
-	t.look_at(t.global_position + out, Vector3.UP)
-	t.rotate_object_local(Vector3.UP, PI)
-	if gasthaus and gasthaus.board:
-		gasthaus.board.refresh.call_deferred()  # Ehrenplatz für den Riesenhirsch
+	pass
 
 
 func start_festival() -> void:
@@ -2136,6 +1979,8 @@ func _setup_permanent_stills() -> void:
 func _sync_world() -> void:
 	var seen := {}
 	for e in GameState.placed:
+		if str(e.get("type", "")) in ["stand", "trailcam"]:
+			continue
 		var uid := int(e.uid)
 		seen[uid] = true
 		if not placed_nodes.has(uid):
@@ -2175,10 +2020,6 @@ func _spawn_placed(e: Dictionary) -> Node3D:
 			interactions.add(Vector3(0, 1, 0), 3.0, "Brennkessel", func(): Menus.still(self, entry), null, n)
 		"bottling_table":
 			interactions.add(Vector3(0, 0.85, 0), 2.8, "Abfülltisch", func(): Menus.bottling_table(self, entry), null, n)
-		"stand":
-			interactions.add(Vector3(0, 0.5, -1.4), 2.5, "Hochstand besteigen", func():
-				player.on_stand = n
-				player.crouched = false, null, n)
 		"campfire":
 			var fire := _fire_fx()
 			n.add_child(fire)
@@ -2188,14 +2029,6 @@ func _spawn_placed(e: Dictionary) -> Node3D:
 					hud.toast("Fleisch gegrillt")
 				else:
 					hud.toast("Kein rohes Wildfleisch"), null, n)
-		"trailcam":
-			var cam_timer := Timer.new()
-			cam_timer.wait_time = 2.0
-			cam_timer.autostart = true
-			n.add_child(cam_timer)
-			var seen := {}
-			cam_timer.timeout.connect(func(): _trailcam_check(n, seen))
-			interactions.add(Vector3(0, 1, 0), 2.0, "Wildkamera abbauen", func(): pick_up_placed(entry), null, n)
 		"cannon":
 			n.rotation.x = float(e.get("data", {}).get("pitch", 0.0))
 			interactions.add(Vector3(0, 0.6, 0.0), 3.2, func() -> String: return "Kanone verlassen" if _aiming_cannon == n else "Kanone bedienen", func(): _toggle_cannon_aim(n, entry), null, n)
@@ -2323,22 +2156,6 @@ func _fire_fx() -> Node3D:
 	return root
 
 
-func _trailcam_check(cam: Node3D, seen: Dictionary) -> void:
-	for a in spawner.animals.values():
-		if not is_instance_valid(a):
-			continue
-		if a.global_position.distance_to(cam.global_position) < 30.0 and not seen.has(a.net_id):
-			seen[a.net_id] = true
-			var n: String = Animal.SPECIES[a.species].name
-			if a.species == "deer" and a.male:
-				n = "Rehbock"
-			Phone.trailcam_log.append("%s  %s bei Kamera %d" % [GameState.clock_text(), n, int(cam.get_meta("uid")) % 100])
-			if Phone.trailcam_log.size() > 50:
-				Phone.trailcam_log.pop_front()
-			if a.species in ["legend", "bear"]:
-				GameState.notify("Wildkamera", "%s gesichtet!" % n)
-
-
 func still_explode(entry: Dictionary) -> void:
 	if entry.get("permanent", false):
 		return
@@ -2411,7 +2228,7 @@ func still_explode(entry: Dictionary) -> void:
 				interactions.remove_node(pn)
 			Net.request_remove(e_uid)
 	for keg in get_tree().get_nodes_in_group("carryable_keg"):
-		if keg is Node3D and keg.get_parent() != car and keg.get_parent() != trailer and (keg as Node3D).global_position.distance_to(pos) <= 5.0:
+		if keg is Node3D and keg.get_parent() != car and (keg as Node3D).global_position.distance_to(pos) <= 5.0:
 			if player.carrying == keg:
 				player.carrying = null
 			keg.queue_free()
@@ -2432,7 +2249,7 @@ func _on_shot(from: Vector3, dir: Vector3) -> void:
 	var impact_pt: Vector3 = hit.position if hit else from + dir * 200.0
 	var r_noise: float = player.hand.current_noise_radius()
 	Animal.notify_gunshot(get_tree(), from, impact_pt, r_noise, r_noise, player)
-	_spawn_tracer(from + dir * 0.8 - Vector3(0, 0.08, 0), impact_pt, Color(0.314, 1.0, 0.314) if player.hand.slot == "plasma_blaster" else Color(1.0, 0.878, 0.333))
+	_spawn_tracer(from + dir * 0.8 - Vector3(0, 0.08, 0), impact_pt, Color(1.0, 0.878, 0.333))
 	# Schüsse im Ort rufen die Polizei
 	if landmarks.near_village(Vector2(from.x, from.z)) and randf() < 0.5:
 		police.dispatch(from, "Schüsse im Ortsgebiet")
@@ -2441,14 +2258,12 @@ func _on_shot(from: Vector3, dir: Vector3) -> void:
 	var col: Object = hit.collider
 	_impact(hit.position, hit.normal)
 	if player.hand.slot == "bazooka":
-		_bazooka_blast(hit.position)
+		_bazooka_blast(hit.position, 1.0, player.hand.current_damage(), col as Animal if col is Animal else null)
 		return
 	if col is Animal:
 		var a := col as Animal
 		var dmg := player.hand.current_damage()
 		hud.hitmarker()
-		if player.hand.slot == "plasma_blaster":
-			a.levitate(4.5)
 		if Net.is_client():
 			Net.hit_animal(a.net_id, dmg, hit.position, dir)
 		else:
@@ -2476,7 +2291,7 @@ func _toggle_cannon_aim(n: Node3D, entry: Dictionary) -> void:
 	_aiming_cannon_entry = entry
 	if player and player.hand and player.hand.has_method("lock_shoot"):
 		player.hand.lock_shoot(0.25)
-	hud.toast("Kanone bedienen: [LMB] Feuer | [G] Abbauen | [F]/[RMB] Beenden", 2.8)
+	hud.toast("Kanone bedienen (%d Kugeln): [LMB] Feuer | [G] Abbauen | [F]/[RMB] Beenden" % GameState.count("cannonball"), 2.8)
 
 
 func _stop_cannon_aim() -> void:
@@ -2497,16 +2312,27 @@ func _fire_cannon(n: Node3D) -> void:
 	if now < cd_until:
 		hud.toast("Kanone lädt nach (%.1fs)" % (cd_until - now), 1.2)
 		return
+	if not GameState.has("cannonball"):
+		Sfx.play_3d(n, Sfx.click(), -2.0, 0.6)
+		hud.toast("Keine Kanonenkugel im Inventar! (Waffengeschäft)", 2.4)
+		return
+	GameState.take("cannonball", 1)
 	n.set_meta("cd_until", now + 3.0)
 	var muzzle := n.to_global(Vector3(0.0, 0.58, 0.95))
 	var dir := n.global_transform.basis.z.normalized()
 	var space := get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(muzzle, muzzle + dir * 160.0, 1 | 4 | 8)
+	var q := PhysicsRayQueryParameters3D.create(muzzle, muzzle + dir * 400.0, 1 | 4 | 8 | 16)
+	var exclude_rids: Array[RID] = []
+	for ch in n.find_children("*", "CollisionObject3D", true, false):
+		exclude_rids.append((ch as CollisionObject3D).get_rid())
+	q.exclude = exclude_rids
 	var hit := space.intersect_ray(q)
-	var blast_pos: Vector3 = hit.position if hit else (muzzle + dir * 120.0)
+	var blast_pos: Vector3 = hit.position if hit else (muzzle + dir * 240.0)
+	var direct_animal: Animal = hit.collider as Animal if (hit and hit.collider is Animal) else null
 	Sfx.play_3d_distance(n, Sfx.explosion(), Sfx.gunshot_distant(), 8.0, 0.7)
 	GameState.make_noise(n.global_position, 900.0, "shot")
-	_bazooka_blast(blast_pos, 2.6)
+	Animal.notify_gunshot(get_tree(), muzzle, blast_pos, 220.0, 220.0, player)
+	_bazooka_blast(blast_pos, 2.6, 900.0, direct_animal)
 
 
 func _update_cannon_lasers() -> void:
@@ -2525,9 +2351,13 @@ func _update_cannon_lasers() -> void:
 		var start_z := 0.85
 		var muzzle := c.to_global(Vector3(0.0, 0.58, start_z))
 		var dir := c.global_transform.basis.z.normalized()
-		var q := PhysicsRayQueryParameters3D.create(muzzle, muzzle + dir * 120.0, 1 | 4 | 8)
+		var q := PhysicsRayQueryParameters3D.create(muzzle, muzzle + dir * 250.0, 1 | 4 | 8 | 16)
+		var exclude_rids: Array[RID] = []
+		for ch in c.find_children("*", "CollisionObject3D", true, false):
+			exclude_rids.append((ch as CollisionObject3D).get_rid())
+		q.exclude = exclude_rids
 		var hit := space.intersect_ray(q)
-		var dist := muzzle.distance_to(hit.position) if hit else 120.0
+		var dist := muzzle.distance_to(hit.position) if hit else 250.0
 		beam.scale = Vector3(1.0, 1.0, maxf(dist, 0.2))
 		beam.position = Vector3(0.0, 0.58, start_z + dist * 0.5)
 		if dot:
@@ -2536,7 +2366,7 @@ func _update_cannon_lasers() -> void:
 				dot.position = Vector3(0.0, 0.58, start_z + dist)
 
 
-func _bazooka_blast(pos: Vector3, scale_mult: float = 1.0) -> void:
+func _bazooka_blast(pos: Vector3, scale_mult: float = 1.0, base_dmg: float = 550.0, direct_target: Animal = null) -> void:
 	Sfx.play_3d(self, Sfx.explosion(), 6.0 + (3.0 if scale_mult > 1.2 else 0.0), 0.72 if scale_mult > 1.2 else 0.85)
 	if rig:
 		rig.shake(1.8 * scale_mult)
@@ -2589,17 +2419,42 @@ func _bazooka_blast(pos: Vector3, scale_mult: float = 1.0) -> void:
 	tw.tween_property(wm, "albedo_color:a", 0.0, wave_dur)
 	tw.chain().tween_callback(wave.queue_free)
 
-	var kill_r := 7.5 * scale_mult
+	var blast_r := 8.5 * scale_mult
+	var any_hit := false
+	var any_kill := false
+	var killed_names: Array[String] = []
 	for n in get_tree().get_nodes_in_group("animal"):
-		if n is Animal and (n as Node3D).global_position.distance_to(pos) < kill_r:
-			var a := n as Animal
-			var d := (a.global_position - pos).normalized()
-			if not Net.is_client():
-				a.die(d, true)
-	_apply_radial_blast(pos, 10.5 * scale_mult, 360.0 * scale_mult, true)
+		if not (n is Animal) or not is_instance_valid(n):
+			continue
+		var a := n as Animal
+		if a.is_dead():
+			continue
+		var body_pos := a.global_position + Vector3(0.0, 0.7 * float(a.info.size), 0.0)
+		var dist := body_pos.distance_to(pos)
+		if a != direct_target and dist >= blast_r:
+			continue
+		var d := body_pos - pos
+		d = d.normalized() if d.length_squared() > 0.0001 else Vector3.FORWARD
+		var falloff := 1.0 if a == direct_target else clampf(1.0 - (dist / blast_r) * 0.6, 0.4, 1.0)
+		var dmg := base_dmg * falloff
+		any_hit = true
+		if Net.is_client():
+			Net.hit_animal(a.net_id, dmg, body_pos, d)
+		else:
+			if a.hp <= dmg:
+				a._last_die_impulse = clampf(9.0 * scale_mult, 8.0, 16.0)
+			a.hit(dmg, body_pos, d, player)
+			if a.is_dead():
+				any_kill = true
+				killed_names.append(str(Animal.SPECIES[a.species].name))
+	if any_hit:
+		hud.hitmarker(any_kill)
+	if not killed_names.is_empty():
+		hud.toast("Waidmannsheil! %s erlegt" % ", ".join(killed_names), 2.5)
+	_apply_radial_blast(pos, 10.5 * scale_mult, 360.0 * scale_mult, true, scale_mult)
 
 
-func _apply_radial_blast(pos: Vector3, radius: float, strength: float, knock_player := true) -> void:
+func _apply_radial_blast(pos: Vector3, radius: float, strength: float, knock_player := true, scale_mult: float = 1.0) -> void:
 	var groups := ["carcass", "physics_prop", "carryable_keg", "vehicle"]
 	for grp in groups:
 		for n in get_tree().get_nodes_in_group(grp):
@@ -2619,6 +2474,11 @@ func _apply_radial_blast(pos: Vector3, radius: float, strength: float, knock_pla
 			if rb is Vehicle:
 				(rb as Vehicle).parking_brake = false
 				rb.apply_central_impulse((away + Vector3.UP * 0.35).normalized() * strength * 4.5 * falloff)
+				if rb is Truck and (rb as Truck).is_mine():
+					GameState.truck.damage = minf(100.0, GameState.truck.damage + 35.0 * scale_mult * falloff)
+				elif rb is PoliceCar:
+					GameState.police_heat += 3.0
+					hud.toast("Du hast auf die Polizei geschossen!", 3.0)
 			else:
 				var scaled := strength * clampf(rb.mass / 35.0, 0.25, 1.4) * falloff
 				rb.apply_central_impulse((away + Vector3.UP * 0.65).normalized() * scaled)
@@ -2631,6 +2491,7 @@ func _apply_radial_blast(pos: Vector3, radius: float, strength: float, knock_pla
 			paway = paway.normalized() if paway.length_squared() > 0.001 else Vector3.BACK
 			player.velocity += (paway * 9.0 + Vector3.UP * 4.5) * pfall
 			player.knockdown(1.8, "Druckwelle!")
+			GameState.damage(clampf(42.0 * scale_mult * pfall, 8.0, 85.0))
 
 
 func _spawn_tracer(from: Vector3, to: Vector3, col: Color) -> void:
@@ -2911,12 +2772,7 @@ func send_net_state() -> void:
 	var cargo := []
 	for n in car.cargo:
 		cargo.append(n.species if n is Carcass else str(n.get_meta("kind", "crate")))
-	var look := {model = GameState.active_vehicle(), paint = GameState.truck.paint, up = GameState.truck.upgrades.keys(), lights = car.lights_on, cargo = cargo, tarp = car.tarp_on}
-	if trailer:
-		var tcargo := []
-		for n in trailer.cargo:
-			tcargo.append(n.species if n is Carcass else str(n.get_meta("kind", "crate")))
-		look.trailer = [trailer.global_transform, tcargo, trailer.strapped]
+	var look := {model = GameState.active_vehicle(), paint = GameState.truck.paint, lights = car.lights_on, cargo = cargo}
 	Net.vstate.rpc(car.global_transform, car.linear_velocity, look)
 
 
@@ -3045,40 +2901,13 @@ func on_remote_truck(id: int, xf: Transform3D, vel: Vector3, look: Dictionary) -
 		tr.rebuild()
 		GameState.truck = mine
 	tr.set_lights(look.get("lights", false))
-	tr.set_tarp(bool(look.get("tarp", false)))
-	_remote_trailer(id, look.get("trailer", []))
 	var cargo_key := str(look.get("cargo", []))
 	if tr.get_meta("cargo", "") != cargo_key:
 		tr.set_meta("cargo", cargo_key)
 		tr.show_remote_cargo(look.get("cargo", []))
 
 
-## Anhänger eines anderen Spielers anzeigen
-func _remote_trailer(id: int, info: Array) -> void:
-	if info.is_empty():
-		if remote_trailers.has(id):
-			remote_trailers[id].queue_free()
-			remote_trailers.erase(id)
-		return
-	if not remote_trailers.has(id):
-		var t := Trailer.new()
-		t.puppet = true
-		t.world = world
-		add_child(t)
-		remote_trailers[id] = t
-	var tr: Trailer = remote_trailers[id]
-	tr.puppet_to(info[0])
-	if tr.get_meta("cargo", "") != str(info[1]):
-		tr.set_meta("cargo", str(info[1]))
-		tr.show_remote_cargo(info[1])
-	if tr.strapped != bool(info[2]):
-		tr.set_strapped(bool(info[2]))
-
-
 func _on_player_left(id: int) -> void:
-	if remote_trailers.has(id):
-		remote_trailers[id].queue_free()
-		remote_trailers.erase(id)
 	if remote_players.has(id):
 		Animal.threats.erase(remote_players[id])
 		spawner.players.erase(remote_players[id])

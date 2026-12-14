@@ -14,23 +14,20 @@ const FIRE_DELAY := 1.1  # Repetieren
 const RIFLE_POS := Vector3(0.24, -0.27, -0.62)
 const ACTION_LEN := {smoke = 4.5, drink = 2.6, eat = 2.2}
 const WEAPONS := {
-	pistol = {name = "Pistole", auto = false, delay = 0.22, mag = 12, dmg = 55.0, recoil = 0.025, spread = 0.004, scope = false, zoom_fov = 54.0, reload = 1.5, bolt = false, noise = 75.0, pos = Vector3(0.22, -0.22, -0.48)},
-	shotgun = {name = "Schrotflinte", auto = false, delay = 0.75, mag = 6, dmg = 145.0, recoil = 0.075, spread = 0.022, scope = false, zoom_fov = 56.0, reload = 2.1, bolt = false, noise = 100.0, pos = Vector3(0.24, -0.25, -0.56)},
-	bolt_action = {name = "Jagdgewehr", auto = false, delay = 1.0, mag = 5, dmg = 160.0, recoil = 0.06, spread = 0.001, scope = false, zoom_fov = 44.0, reload = 2.2, bolt = true, noise = 100.0, pos = Vector3(0.24, -0.26, -0.60)},
-	assault_rifle = {name = "AK-47", auto = true, delay = 0.11, mag = 30, dmg = 65.0, recoil = 0.028, spread = 0.005, scope = false, zoom_fov = 50.0, reload = 2.0, bolt = false, noise = 100.0, pos = Vector3(0.24, -0.25, -0.58)},
-	lmg = {name = "LMG", auto = true, delay = 0.085, mag = 60, dmg = 60.0, recoil = 0.032, spread = 0.007, scope = false, zoom_fov = 52.0, reload = 2.8, bolt = false, noise = 115.0, pos = Vector3(0.25, -0.27, -0.60)},
-	sniper = {name = "Scharfschützengewehr", auto = false, delay = 1.4, mag = 5, dmg = 220.0, recoil = 0.09, spread = 0.0004, scope = true, zoom_fov = 8.0, reload = 2.6, bolt = true, noise = 130.0, pos = Vector3(0.25, -0.27, -0.64)},
-	bazooka = {name = "Bazooka", auto = false, delay = 1.8, mag = 1, dmg = 420.0, recoil = 0.14, spread = 0.002, scope = false, zoom_fov = 58.0, reload = 2.8, bolt = false, noise = 160.0, pos = Vector3(0.28, -0.24, -0.55)},
-	plasma_blaster = {name = "Alien Plasma Blaster", auto = false, delay = 0.35, mag = 15, dmg = 45.0, recoil = 0.015, spread = 0.002, scope = false, zoom_fov = 55.0, reload = 1.6, bolt = false, noise = 55.0, pos = Vector3(0.22, -0.22, -0.48)},
+	pistol = {name = "Pistole", ammo = "ammo_pistol", auto = false, delay = 0.22, mag = 12, dmg = 55.0, recoil = 0.025, spread = 0.004, scope = false, zoom_fov = 54.0, reload = 1.5, bolt = false, noise = 75.0, pos = Vector3(0.22, -0.22, -0.48)},
+	shotgun = {name = "Schrotflinte", ammo = "ammo_shotgun", auto = false, delay = 0.75, mag = 6, dmg = 145.0, recoil = 0.075, spread = 0.022, scope = false, zoom_fov = 56.0, reload = 2.1, bolt = false, noise = 100.0, pos = Vector3(0.24, -0.25, -0.56)},
+	bolt_action = {name = "Jagdgewehr", ammo = "ammo", auto = false, delay = 1.0, mag = 5, dmg = 160.0, recoil = 0.06, spread = 0.001, scope = true, zoom_fov = 18.0, reload = 2.2, bolt = true, noise = 100.0, pos = Vector3(0.24, -0.26, -0.60)},
+	assault_rifle = {name = "AK-47", ammo = "ammo_ak", auto = true, delay = 0.11, mag = 30, dmg = 65.0, recoil = 0.028, spread = 0.005, scope = false, zoom_fov = 50.0, reload = 2.0, bolt = false, noise = 100.0, pos = Vector3(0.24, -0.25, -0.58)},
+	sniper = {name = "Schweres Scharfschützengewehr", ammo = "ammo_sniper", auto = false, delay = 1.6, mag = 5, dmg = 340.0, recoil = 0.11, spread = 0.0002, scope = true, zoom_fov = 6.0, reload = 2.8, bolt = true, noise = 145.0, pos = Vector3(0.25, -0.27, -0.64)},
+	bazooka = {name = "Bazooka", ammo = "rocket", auto = false, delay = 1.8, mag = 1, dmg = 550.0, recoil = 0.14, spread = 0.002, scope = false, zoom_fov = 58.0, reload = 2.8, bolt = false, noise = 160.0, pos = Vector3(0.28, -0.24, -0.55)},
 }
 
 var rig: CameraRig
 var player: Node3D
-var slot := "sniper"  # pistol, assault_rifle, sniper, binoculars, none
+var slot := "none"  # pistol, assault_rifle, sniper, binoculars, none
 var aiming := false
 var flashlight_on := false
 var action := ""  # smoke, drink, eat (gerade läuft eine Animation)
-var _mags := {pistol = 12, shotgun = 6, bolt_action = 5, assault_rifle = 30, lmg = 60, sniper = 5, bazooka = 1, plasma_blaster = 15}
 var _action_t := 0.0
 var _action_cb: Callable
 var _action_done := false
@@ -53,6 +50,8 @@ var _cig: Node3D
 var _bottle: Node3D
 var _bottle_body: MeshInstance3D
 var _food: Node3D
+var _flashlight_node: Node3D
+var _bino_node: Node3D
 var _light: SpotLight3D
 var _flash: OmniLight3D
 var _muzzle_star: Node3D
@@ -67,24 +66,19 @@ func setup(r: CameraRig, p: Node3D) -> void:
 	player = p
 	_weapon_nodes = {
 		pistol = _load_glb("res://assets/weapons/pistol.glb", Vector3.ONE * 0.075, Vector3.ZERO, WEAPONS.pistol.pos),
-		shotgun = _load_asset_weapon("res://assets/models/weapons/shotgun.glb", 0.22, WEAPONS.shotgun.pos, Color(0.45, 0.27, 0.14), Color(0.18, 0.19, 0.21)),
-		bolt_action = _load_asset_weapon("res://assets/models/weapons/bolt_action.glb", 0.24, WEAPONS.bolt_action.pos, Color(0.722, 0.455, 0.231), Color(0.408, 0.439, 0.478)),
+		shotgun = _load_hand_glb("res://assets/weapons/shotgun.glb", 0.72, Vector3(0, PI * 0.5, 0), WEAPONS.shotgun.pos, func(): return _build_fallback_gun(Color(0.45, 0.27, 0.14), Color(0.18, 0.19, 0.21))),
+		bolt_action = _load_glb("res://assets/weapons/sniper_rifle.glb", Vector3.ONE * 0.095, Vector3(0, PI * 0.5, 0), WEAPONS.bolt_action.pos),
 		assault_rifle = _load_glb("res://assets/weapons/assault_rifle.glb", Vector3.ONE * 0.18, Vector3.ZERO, WEAPONS.assault_rifle.pos),
-		lmg = _load_asset_weapon("res://assets/models/weapons/lmg.glb", 0.28, WEAPONS.lmg.pos, Color(0.369, 0.400, 0.439), Color(0.22, 0.22, 0.24)),
-		sniper = _load_glb("res://assets/weapons/sniper_rifle.glb", Vector3.ONE * 0.095, Vector3(0, PI * 0.5, 0), WEAPONS.sniper.pos),
+		sniper = _load_hand_glb("res://assets/weapons/heavy_sniper.glb", 0.92, Vector3.ZERO, WEAPONS.sniper.pos, func(): return _build_rifle()),
 		bazooka = _load_asset_weapon("res://assets/models/weapons/bazooka.glb", 0.095, WEAPONS.bazooka.pos, Color(0.333, 0.420, 0.220), Color(0.898, 0.627, 0.125)),
-		plasma_blaster = _load_asset_weapon("res://assets/models/weapons/plasma_blaster.glb", 0.24, WEAPONS.plasma_blaster.pos, Color(0.831, 0.847, 0.784), Color(0.314, 1.0, 0.314)),
 	}
 	if _weapon_nodes.bazooka.get_child_count() > 0:
 		(_weapon_nodes.bazooka.get_child(0) as Node3D).rotation.z = -PI * 0.5
-	_cig = _build_cigarette()
-	add_child(_cig)
-	_bottle = _build_bottle()
-	add_child(_bottle)
-	_food = Node3D.new()
-	_model_box(_food, Vector3(0.12, 0.06, 0.08), Vector3.ZERO, Color(0.85, 0.65, 0.35))
-	_model_box(_food, Vector3(0.11, 0.025, 0.07), Vector3(0, 0.0, 0), Color(0.75, 0.3, 0.25))
-	add_child(_food)
+	_cig = _load_hand_glb("res://assets/models/items/cigarette.glb", 0.11, Vector3.ZERO, Vector3.ZERO, func(): return _build_cigarette())
+	_bottle = _load_hand_glb("res://assets/models/items/beer.glb", 0.24, Vector3.ZERO, Vector3.ZERO, func(): return _build_bottle())
+	_food = _load_hand_glb("res://assets/models/items/semmel.glb", 0.14, Vector3.ZERO, Vector3.ZERO, func(): return _build_semmel_fallback())
+	_flashlight_node = _load_hand_glb("res://assets/models/items/flashlight.glb", 0.22, Vector3(0, PI, 0), Vector3(-0.22, -0.24, -0.45), func(): return Node3D.new())
+	_bino_node = _load_hand_glb("res://assets/models/items/binoculars.glb", 0.22, Vector3.ZERO, Vector3(0.20, -0.22, -0.42), func(): return _build_binoculars())
 	_puff = _make_puff()
 	_puff.position = Vector3(0, -0.05, -0.25)
 	add_child(_puff)
@@ -237,12 +231,67 @@ static func has_scope(s: String) -> bool:
 	return bool(WEAPONS.get(s, {}).get("scope", false))
 
 
+static func ammo_id_for(s: String) -> String:
+	return str(WEAPONS.get(s, {}).get("ammo", "ammo"))
+
+
+func _toast_no_ammo(aid: String) -> void:
+	var g := get_tree().current_scene
+	if g != null:
+		var h = g.get("hud")
+		if h != null and h.has_method("toast"):
+			h.toast("Keine %s im Inventar! (Waffengeschäft)" % str(Items.info(aid).get("name", "Munition")), 2.2)
+
+
 func current_damage() -> float:
 	return float(WEAPONS.get(slot, {}).get("dmg", 120.0))
 
 
 func current_noise_radius() -> float:
 	return float(WEAPONS.get(slot, {}).get("noise", 100.0))
+
+
+func _build_fallback_gun(c1: Color, c2: Color) -> Node3D:
+	var fb := Node3D.new()
+	_model_box(fb, Vector3(0.07, 0.10, 0.55), Vector3(0, -0.02, 0.08), c1)
+	_cyl(fb, 0.025, 0.75, Vector3(0, 0.04, -0.35), c2)
+	return fb
+
+
+func _build_semmel_fallback() -> Node3D:
+	var n := Node3D.new()
+	_model_box(n, Vector3(0.12, 0.06, 0.08), Vector3.ZERO, Color(0.85, 0.65, 0.35))
+	_model_box(n, Vector3(0.11, 0.025, 0.07), Vector3.ZERO, Color(0.75, 0.3, 0.25))
+	return n
+
+
+func _load_hand_glb(path: String, target_len: float, rot: Vector3, pos: Vector3, fallback: Callable) -> Node3D:
+	var holder := Node3D.new()
+	holder.position = pos
+	var pivot := Node3D.new()
+	pivot.rotation = rot
+	holder.add_child(pivot)
+	if ResourceLoader.exists(path):
+		var res := ResourceLoader.load(path) as PackedScene
+		if res:
+			var inst := res.instantiate() as Node3D
+			if inst:
+				var aabb := AssetLoader._compute_visual_aabb(inst)
+				var max_dim := maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z))
+				if max_dim > 0.0001 and target_len > 0.0:
+					var sc := target_len / max_dim
+					inst.scale = Vector3.ONE * sc
+					inst.position = -aabb.get_center() * sc
+				for mi in inst.find_children("*", "MeshInstance3D", true, false):
+					(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				pivot.add_child(inst)
+				add_child(holder)
+				return holder
+	var fb: Variant = fallback.call()
+	if fb is Node3D:
+		pivot.add_child(fb as Node3D)
+	add_child(holder)
+	return holder
 
 
 func _load_asset_weapon(path: String, target_h: float, pos: Vector3, c1: Color, c2: Color) -> Node3D:
@@ -282,14 +331,18 @@ func _load_glb(path: String, scl: Vector3, rot: Vector3, pos: Vector3) -> Node3D
 func select(s: String) -> String:
 	if is_weapon(s) and not GameState.has(s):
 		return "Nicht im Besitz (Waffengeschäft)"
+	if s == "binoculars" and not GameState.has("binoculars"):
+		return "Nicht im Besitz (Waffengeschäft)"
 	if s == slot:
 		return ""
 	if is_weapon(slot):
-		_mags[slot] = GameState.loaded
+		GameState.mags[slot] = GameState.loaded
 	slot = s
 	if is_weapon(s):
-		GameState.loaded = int(_mags.get(s, WEAPONS[s].mag))
-		GameState.inventory_changed.emit()
+		GameState.loaded = int(GameState.mags.get(s, 0))
+	else:
+		GameState.loaded = 0
+	GameState.inventory_changed.emit()
 	aiming = false
 	_reload = 0.0
 	_swap = 1.0
@@ -303,6 +356,7 @@ func toggle_flashlight() -> void:
 		return
 	flashlight_on = not flashlight_on
 	_light.visible = flashlight_on
+	_update_visual()
 	Sfx.play_3d(player, Sfx.click(), -10.0)
 
 
@@ -315,6 +369,10 @@ func _update_visual() -> void:
 	_cig.visible = fp and action == "smoke"
 	_bottle.visible = fp and action == "drink"
 	_food.visible = fp and action == "eat"
+	if _flashlight_node:
+		_flashlight_node.visible = flashlight_on and fp and not busy
+	if _bino_node:
+		_bino_node.visible = slot == "binoculars" and fp and not aiming and not busy
 
 
 func reloading() -> bool:
@@ -322,10 +380,15 @@ func reloading() -> bool:
 
 
 func try_reload() -> void:
-	if not is_weapon(slot) or _reload > 0.0 or action != "" or not GameState.has("ammo"):
+	if not is_weapon(slot) or _reload > 0.0 or action != "":
 		return
-	var cap: int = WEAPONS[slot].mag
+	var cap: int = int(WEAPONS[slot].mag)
 	if GameState.loaded >= cap:
+		return
+	var aid := ammo_id_for(slot)
+	if not GameState.has(aid):
+		Sfx.play_3d(player, Sfx.click(), -2.0, 0.6)
+		_toast_no_ammo(aid)
 		return
 	_reload = float(WEAPONS[slot].reload)
 	aiming = false
@@ -342,7 +405,7 @@ func play_action(kind: String, cb: Callable) -> bool:
 	_action_cb = cb
 	_action_done = false
 	aiming = false
-	if kind == "drink":
+	if kind == "drink" and _bottle_body and _bottle_body.material_override is StandardMaterial3D:
 		var colors := {beer = Color(0.35, 0.22, 0.08), schnaps = Color(0.85, 0.9, 0.92), moonshine = Color(0.9, 0.95, 0.97)}
 		(_bottle_body.material_override as StandardMaterial3D).albedo_color = Color(0.25, 0.45, 0.2)
 		for k in colors:
@@ -400,13 +463,15 @@ func process_hand(delta: float, input_on: bool, crouched: bool, on_stand: bool) 
 	if _reload > 0.0:
 		_reload -= delta
 		if _reload <= 0.0:
+			var aid := ammo_id_for(slot)
 			var cap: int = int(WEAPONS.get(slot, {}).get("mag", GameState.MAG_SIZE))
 			var need := cap - GameState.loaded
-			var have := mini(need, GameState.count("ammo"))
-			GameState.take("ammo", have)
+			var have := mini(need, GameState.count(aid))
+			if have > 0:
+				GameState.take(aid, have)
 			GameState.loaded += have
 			if is_weapon(slot):
-				_mags[slot] = GameState.loaded
+				GameState.mags[slot] = GameState.loaded
 			GameState.inventory_changed.emit()
 	_process_action(delta)
 	var want_aim := input_on and Input.is_action_pressed("aim") and slot != "none" and _reload <= 0.0 and action == ""
@@ -414,8 +479,12 @@ func process_hand(delta: float, input_on: bool, crouched: bool, on_stand: bool) 
 		aiming = want_aim
 	var fov := rig.base_fov
 	if aiming:
-		if slot == "sniper" and GameState.has("scope8"):
-			fov = SCOPE_FOV.scope8
+		if slot == "sniper":
+			fov = 4.0 if GameState.has("scope8") else 6.0
+		elif slot == "bolt_action":
+			fov = 11.0 if GameState.has("scope8") else 18.0
+		elif slot == "binoculars":
+			fov = BINO_FOV
 		elif is_weapon(slot):
 			fov = float(WEAPONS[slot].zoom_fov)
 	rig.fov_target = fov
@@ -475,8 +544,8 @@ func _process_action(delta: float) -> void:
 				_puff.emitting = true
 		"drink":
 			var k := _raise(t, 0.6, 1.3, 0.6)
-			_bottle.position = Vector3(0.18, -0.32, -0.45).lerp(Vector3(0.03, -0.17, -0.3), k)
-			_bottle.rotation = Vector3(-1.6 * k, 0, 0.15)
+			_bottle.position = Vector3(0.18, -0.32, -0.45).lerp(Vector3(0.03, -0.10, -0.28), k)
+			_bottle.rotation = Vector3(1.75 * k, 0, 0.15)
 			if t > 1.0 and t - delta <= 1.0:
 				Sfx.play_3d(player, Sfx.gulp(), -4.0)
 		"eat":
@@ -506,14 +575,18 @@ func _is_ui_busy() -> bool:
 func _fire() -> void:
 	if _cool > 0.0 or _reload > 0.0 or _shoot_lock_t > 0.0 or _require_fire_release or _is_ui_busy() or not is_weapon(slot):
 		return
+	var aid := ammo_id_for(slot)
 	if GameState.loaded <= 0:
+		_cool = 0.4
 		Sfx.play_3d(player, Sfx.click(), -2.0, 0.6)
-		if GameState.has("ammo"):
+		if GameState.has(aid):
 			try_reload()
+		else:
+			_toast_no_ammo(aid)
 		return
 	var w: Dictionary = WEAPONS[slot]
 	GameState.loaded -= 1
-	_mags[slot] = GameState.loaded
+	GameState.mags[slot] = GameState.loaded
 	GameState.inventory_changed.emit()
 	_cool = float(w.delay)
 	_flash_t = 0.06
@@ -523,7 +596,7 @@ func _fire() -> void:
 	var dir: Vector3 = (ray[1] + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * spread).normalized()
 	rig.add_recoil(float(w.recoil) * (1.2 if aiming else 0.9))
 	rig.shake(0.35 if slot == "assault_rifle" else 0.6)
-	var pitch := 1.15 if slot == "pistol" else (1.05 if slot in ["assault_rifle", "lmg"] else (0.92 if slot == "sniper" else randf_range(0.95, 1.05)))
+	var pitch := 1.15 if slot == "pistol" else (1.05 if slot == "assault_rifle" else (0.92 if slot == "sniper" else randf_range(0.95, 1.05)))
 	Sfx.play_3d_distance(player, Sfx.gunshot_weapon(slot), Sfx.gunshot_distant(), 4.0, pitch)
 	GameState.make_noise(player.global_position, 900.0, "shot")
 	fired.emit(ray[0], dir)

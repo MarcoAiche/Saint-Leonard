@@ -255,13 +255,6 @@ func _furnish(hx: float, hz: float) -> void:
 	var stove := Placeables.model("stove")
 	stove.position = Vector3(hx - 1.5, 0.15, -hz + 0.9)
 	add_child(stove)
-	# Trophäenwand: linke Wand, frei für Geweihe (Issue #9)
-	trophy_wall = Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-hx + 0.25, 2.2, 1.0))
-	_box(Vector3(0.04, 1.9, 4.6), Vector3(-hx + 0.2, 2.25, 1.0), dark)
-	if I != null:
-		board = TrophyBoard.new()
-		board.name = "Trophaeenwand"
-		board.setup(game, self, trophy_wall)
 
 
 func _table_with_benches(p: Vector3) -> void:

@@ -38,14 +38,13 @@ const SLOT_NAMES := {
 	shotgun = "Schrotflinte",
 	bolt_action = "Jagdgewehr",
 	assault_rifle = "AK-47",
-	lmg = "LMG",
 	bazooka = "Bazooka",
-	plasma_blaster = "Blaster",
+	binoculars = "Fernglas",
 	none = "Hände frei",
 }
 
-const HELP_WALK := "[W A S D]  laufen   [Shift] rennen   [C] ducken\n[Maus links] schießen   [rechts] zielen\n[1-3] Waffen  [4] nichts  [R] laden\n[L] Taschenlampe   [V] Ansicht\n[F] benutzen / einsteigen / tragen\n[I] Inventar   [P] Handy   [M] Karte\n[Z] rauchen   [X] trinken   [N] Minimap\n[F1] Hilfe   [Esc] Pause"
-const HELP_DRIVE := "[W] Gas   [S] Bremse/Rückwärts   [A D] lenken\n[Leertaste] Handbremse   [H] hupen\n[L] Licht   [K] Radio   [T] Seilwinde\n[R] aufstellen   [V] Ansicht\n[F] aussteigen   [G] Ladefläche\n[M] Karte   [P] Handy   [F1] Hilfe"
+const HELP_WALK := "[W A S D]  laufen   [Shift] rennen   [C] ducken\n[Maus links] schießen   [rechts] zielen\n[1-7] Waffen/Fernglas  [9] frei  [R] laden\n[L] Taschenlampe   [V] Ansicht\n[F] benutzen / einsteigen / tragen\n[I] Inventar   [P] Handy   [M] Karte\n[Z] rauchen   [X] trinken   [N] Minimap\n[F1] Hilfe   [Esc] Pause"
+const HELP_DRIVE := "[W] Gas   [S] Bremse/Rückwärts   [A D] lenken\n[Leertaste] Handbremse   [H] hupen\n[L] Licht   [K] Radio   [R] aufstellen\n[V] Ansicht   [F] aussteigen   [G] Ladefläche\n[M] Karte   [P] Handy   [F1] Hilfe"
 
 var minimap: Minimap
 var big_map: Minimap
@@ -619,7 +618,7 @@ func _ready() -> void:
 	leg_vb.add_child(leg_h)
 	for sec in [
 		["POSITIONEN", [["Spieler (Du)", gold], ["Mitspieler", Color(0.35, 0.65, 1.0)], ["Wegpunkt", Color(0.95, 0.35, 0.65)]]],
-		["ORTE (POI)", [["G  Gasthaus Pirtscher", Color(0.96, 0.65, 0.20)], ["F  Feuerwehrhaus Korpitsch", Color(0.95, 0.30, 0.30)], ["T  Tankstelle", emerald], ["W  Werkstatt", Color(0.25, 0.78, 0.92)], ["A  Autohaus Villach", Color(0.14, 0.36, 0.78)], ["S  Geschäfte (Stadt)", Color(0.75, 0.48, 0.95)]]],
+		["ORTE (POI)", [["G  Gasthaus Pirtscher", Color(0.96, 0.65, 0.20)], ["F  Feuerwehrhaus Korpitsch", Color(0.95, 0.30, 0.30)], ["T  Tankstelle", emerald], ["A  Autohaus Villach", Color(0.14, 0.36, 0.78)], ["S  Geschäfte (Stadt)", Color(0.75, 0.48, 0.95)]]],
 		["STRASSENNETZ", [["Hauptstraße (Asphalt)", Color(0.92, 0.94, 0.96)], ["Dorfstraße", Color(0.55, 0.62, 0.72)], ["Schotterweg", Color(0.68, 0.58, 0.45)], ["Bergpfad", Color(0.80, 0.55, 0.20)]]],
 	]:
 		var sec_lbl := Label.new()
@@ -658,7 +657,6 @@ func _ready() -> void:
 		for entry in [
 			["Autohaus Villach", "tp_dealer"],
 			["Gasthaus", "tp_pub"],
-			["Werkstatt", "tp_garage"],
 			["Tankstelle", "tp_gas"],
 			["Mein Haus", "tp_house"],
 			["Zum Wegpunkt", "tp_waypoint"],
@@ -1220,8 +1218,11 @@ func update_status() -> void:
 	_stamina_bar.value = GameState.stamina
 	_stam_pct.text = "%d%%" % roundi(clampf(GameState.stamina, 0.0, 100.0))
 	_weapon_name.text = SLOT_NAMES.get(_active_slot, "Hände frei")
-	var has_gun := (GameState.has("pistol") or GameState.has("assault_rifle") or GameState.has("sniper") or GameState.has("shotgun") or GameState.has("bolt_action") or GameState.has("lmg") or GameState.has("bazooka") or GameState.has("plasma_blaster"))
-	_ammo.text = "%d / %d" % [GameState.loaded, GameState.count("ammo")] if (_active_slot != "none" or has_gun) else "—"
+	if WeaponHand.is_weapon(_active_slot):
+		var aid := WeaponHand.ammo_id_for(_active_slot)
+		_ammo.text = "%d / %d" % [GameState.loaded, GameState.count(aid)]
+	else:
+		_ammo.text = "—"
 	var w_col := HUD_GOLD if _active_slot != "none" else HUD_MUTED
 	if _weapon_icon.col != w_col:
 		_weapon_icon.col = w_col

@@ -83,10 +83,6 @@ func _ready() -> void:
 	await get_tree().create_timer(0.5).timeout
 	if args.has("money"):
 		GameState.money = int(args.money)
-	if args.has("upgrades"):
-		for u in Items.UPGRADES:
-			GameState.truck.upgrades[u] = true
-		game.car.rebuild()
 	if args.has("time"):
 		GameState.time = float(args.time)
 	if args.has("weather"):
@@ -145,8 +141,6 @@ func _ready() -> void:
 		var m: String = args.menu
 		if m.begins_with("shop:"):
 			game.open_shop(m.trim_prefix("shop:"))
-		elif m == "garage":
-			game.open_garage()
 		elif m == "inventory":
 			Menus.inventory(game)
 		elif m == "phone":
@@ -221,16 +215,12 @@ func _ready() -> void:
 			Input.parse_input_event(up)
 			await get_tree().process_frame
 			print("Taste %s -> Hand: %s, Zigaretten: %d, Rauchzeit %.0f, Menüs offen: %s" % [OS.get_keycode_string(k), game.player.hand.slot, GameState.count("cigarettes"), GameState.smoke_time, game.hud.menus_open()])
-	if args.has("trailertest"):
-		await _trailer_test(game)
 	if args.has("housetest"):
 		await _house_test(game)
 	if args.has("gasthaustest"):
 		await _gasthaus_test(game)
 	if args.has("wardrobetest"):
 		await _wardrobe_test(game)
-	if args.has("trophytest"):
-		await _trophy_test(game)
 	if args.has("selftest"):
 		await _selftest(game)
 	if args.has("aim"):
@@ -272,35 +262,6 @@ func _gasthaus_test(game: Game) -> void:
 	await get_tree().create_timer(0.3).timeout
 	var local := g.global_transform.affine_inverse() * game.player.global_position
 	print("Spieler lokal im Gasthaus: %s -> %s" % [local, "drinnen" if absf(local.z) < hz - 0.3 and absf(local.x) < g.size.x * 0.5 else "DRAUSSEN"])
-
-
-## Trophäenwand: Stücke vermessen, aufhängen, Wand ansehen
-func _trophy_test(game: Game) -> void:
-	var counts := {}
-	var seed := 1
-	while GameState.trophies.size() < 9 and seed < 5000:
-		for sp in ["deer", "boar", "bear", "fox", "deer"]:
-			if int(counts.get(sp, 0)) >= (4 if sp == "deer" else 2):
-				continue
-			var msg := TrophyBoard.record(sp, true, seed)
-			if msg != "":
-				counts[sp] = int(counts.get(sp, 0)) + 1
-				print(msg)
-			seed += 1
-	print("Geiß gibt Trophäe: %s, Hase: %s" % [not TrophyBoard.measure("deer", false, 3).is_empty(), not TrophyBoard.measure("rabbit", true, 3).is_empty()])
-	GameState.story["done_legend_deliver"] = true
-	var b: TrophyBoard = game.gasthaus.board
-	print("Offen zum Aufhängen: %d" % TrophyBoard.pending().size())
-	b.hang_all()
-	await get_tree().process_frame
-	print("Offen danach: %d, an der Wand: %d Knoten" % [TrophyBoard.pending().size(), b._mounts.get_child_count()])
-	var front := b.global_transform * Vector3(0, -0.6, 4.5)
-	game.player.global_position = Vector3(front.x, b.global_position.y - 2.0, front.z)
-	game.player.reset_physics_interpolation()
-	var look := b.global_position - front
-	game.rig.yaw = atan2(-look.x, -look.z)
-	game.rig.pitch = 0.05
-	await get_tree().create_timer(0.6).timeout
 
 
 ## Sucht Knoten mit ungültiger Position (NaN) und meldet sie einmal
@@ -386,7 +347,7 @@ func _report(game: Game) -> void:
 		print("Pokertisch: %s, Straße %d" % [game.casino.poker_view.players.map(func(x): return "%s %d" % [x.name, x.chips]), game.casino.poker_view.street])
 	if Net.active():
 		print("Mehrspieler: Modus %s, Mitspieler sichtbar %d, fremde Pickups %d, Name %s" % [Net.mode, game.remote_players.size(), game.remote_trucks.size(), GameState.player_name])
-	print("Orte: Stadt %s, Tankstelle %s, Werkstatt %s, Bauplätze %d, Kontrolle %s, Läden %s" % [game.landmarks.city_center, game.landmarks.gas.pos, game.landmarks.garage.pos, game.landmarks.plots.size(), game.landmarks.checkpoint.get("pos", "-"), game.landmarks.shops.keys()])
+	print("Orte: Stadt %s, Tankstelle %s, Bauplätze %d, Kontrolle %s, Läden %s" % [game.landmarks.city_center, game.landmarks.gas.pos, game.landmarks.plots.size(), game.landmarks.checkpoint.get("pos", "-"), game.landmarks.shops.keys()])
 
 
 ## Spielt die wichtigsten Abläufe einmal durch (für Tests ohne Fenster: --headless -- --selftest)
@@ -398,13 +359,13 @@ func _selftest(game: Game) -> void:
 		game.open_shop(shop)
 		await get_tree().process_frame
 	Menus.close_all(game.hud)
-	for id in ["ammo", "scope8", "sugar", "sugar", "yeast", "fruit", "fruit", "still", "stand", "campfire", "trailcam", "table", "frame", "jerrycan", "crate", "straps"]:
+	for id in ["ammo", "scope8", "binoculars", "sugar", "sugar", "yeast", "fruit", "fruit", "still", "campfire", "table", "frame", "jerrycan", "crate", "straps"]:
 		var err := GameState.buy(id)
 		if not err.is_empty():
 			push_error("Kauf fehlgeschlagen: " + id)
 		game.on_bought(id, "x")
 	step.call("Schießen und Nachladen")
-	game.player.hand.select("sniper")
+	game.player.hand.select("bolt_action")
 	game.player.hand._fire()
 	await get_tree().create_timer(0.7).timeout
 	game.player.hand.try_reload()
@@ -435,22 +396,16 @@ func _selftest(game: Game) -> void:
 		if not c.is_queued_for_deletion():
 			game.car.load_cargo(c)
 	game.sell_truck_cargo()
-	step.call("Werkstatt")
-	for u in Items.UPGRADES:
-		GameState.truck.upgrades[u] = true
-	game.car.rebuild()
-	game.open_garage()
-	await get_tree().process_frame
 	step.call("Haus kaufen")
 	game.buy_house(2)
 	game.hud.close_dialog()
 	await get_tree().process_frame
 	var pl: Dictionary = game.landmarks.plots[GameState.house]
 	print("  Haus auf Bauplatz ", GameState.house, ", drin: ", game.inside_own_house(pl.pos + Vector3.UP))
-	step.call("Aufstellen: Kessel, Hochstand, Feuer, Kamera, Tisch")
+	step.call("Aufstellen: Kessel, Feuer, Tisch")
 	var far := Vector3(200, 0, 1500)
 	far.y = game.world.height_at(far.x, far.z)
-	for t in ["still", "stand", "campfire", "trailcam"]:
+	for t in ["still", "campfire"]:
 		var p := far + Vector3(randf_range(-20, 20), 0, randf_range(-20, 20))
 		print("  ", t, " erlaubt: ", Placeables.check(t, p, game).is_empty())
 		Net.request_place({uid = GameState.new_uid(), type = t, pos = [p.x, p.y, p.z], rot = 0.0, owner = GameState.player_name, data = {}})
@@ -564,63 +519,6 @@ func _selftest(game: Game) -> void:
 	print("  Server-Port frei: ", test_peer.create_server(24699) == OK)
 	test_peer.close()
 	print("SELBSTTEST FERTIG")
-
-
-## Anhänger: kaufen, ankuppeln, ziehen, Ladung mit und ohne Gurte (-- --trailertest)
-func _trailer_test(game: Game) -> void:
-	GameState.money = 10000
-	GameState.give("trailer")
-	game.on_bought("trailer", "bauhaus")
-	await get_tree().create_timer(1.0).timeout
-	var t: Trailer = game.trailer
-	print("TRAILER gekauft: %s, ankuppelbar: %s" % [t != null, t.can_couple(game.car) if t else false])
-	# auf eine gerade Straße stellen und ankuppeln
-	var sp: Dictionary = game.landmarks.spawn
-	game.car.place_at(sp.car_pos + sp.car_dir * 10.0, sp.car_dir)
-	await get_tree().create_timer(0.5).timeout
-	t.couple(game.car)
-	await get_tree().create_timer(1.0).timeout
-	var d0: float = t.hitch_point().distance_to(game.car.global_transform * Truck.HITCH)
-	print("TRAILER angekuppelt: %s, Abstand Kupplung %.2f m" % [t.towed_by != null, d0])
-	# Wild aufladen (ohne Gurte)
-	for k in 2:
-		var deer := game.spawner.spawn("deer", game.player.global_position + Vector3(3 + k, 0, 0), 8800 + k, k)
-		await get_tree().physics_frame
-		var c: Carcass = deer.die(Vector3.RIGHT)
-		await get_tree().physics_frame
-		t.load_cargo(c)
-	print("TRAILER Ladung: %d" % t.cargo.size())
-	var start := t.global_position
-	game.player.global_position = game.car.global_position + Vector3(2, 0.5, 0)
-	game.enter_vehicle(game.car, "driver")
-	Input.action_press("move_forward")
-	await get_tree().create_timer(4.0).timeout
-	Input.action_release("move_forward")
-	var moved := t.global_position.distance_to(start)
-	var gap := t.hitch_point().distance_to(game.car.global_transform * Truck.HITCH)
-	print("TRAILER gezogen: %.0f m, Pickup %.0f km/h, Kupplungsabstand %.2f m, aufrecht %.2f, Ladung %d" % [moved, game.car.speed_kmh(), gap, t.global_basis.y.y, t.cargo.size()])
-	# Holperstrecke simulieren: ohne Gurte fällt etwas runter, mit Gurten nicht
-	t.set_strapped(false)
-	var lost := 0
-	t.cargo_lost.connect(func(_n): lost += 1)
-	t.world = null
-	t.strapped = false
-	print("TRAILER Gurte: Pickup %s, Anhänger %s" % [game.car.strapped, t.strapped])
-	t.set_strapped(true)
-	t._check_cargo(1.0)
-	print("TRAILER festgezurrt, Ladung bleibt: %d" % t.cargo.size())
-	game.car.linear_velocity = Vector3.ZERO
-	game.exit_vehicle()
-	t.uncouple()
-	print("TRAILER abgekuppelt: %s" % (t.towed_by == null))
-	if args.has("shot"):
-		# Blick auf Pickup und Anhänger
-		if game.rig.first_person:
-			game.rig.toggle_view()
-		var dv: Vector3 = t.global_position - game.player.global_position
-		game.rig.yaw = atan2(-dv.x, -dv.z) + 0.5
-		game.rig.pitch = -0.35
-		game.rig.distance = 10.0
 
 
 ## Hausinnenraum: Treppe, Truhe, neue Möbel (-- --housetest)

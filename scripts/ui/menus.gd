@@ -88,6 +88,9 @@ static func text(body: VBoxContainer, t: String, size := 16) -> Label:
 # ------------------------------------------------------------------ Laden
 
 static func shop(game: Node, id: String) -> void:
+	if id == "gun":
+		load("res://scripts/ui/weapon_shop_menu.gd").open(game)
+		return
 	var hud: Hud = game.hud
 	var body := window(hud, Items.SHOP_NAMES.get(id, id))
 	var reopen := func(): shop(game, id)
@@ -187,53 +190,9 @@ static func shop(game: Node, id: String) -> void:
 		text(body, "Tanken: mit dem Pickup an die Zapfsäule fahren und [F] drücken.", 14)
 
 
-# ------------------------------------------------------------------ Werkstatt
-
-static func garage(game: Node) -> void:
-	var hud: Hud = game.hud
-	var body := window(hud, "Werkstatt Gust")
-	var reopen := func(): garage(game)
-	var t: Dictionary = GameState.truck
-	text(body, "Aktives Fahrzeug: %s   |   Schaden: %d %%   Tank: %d l" % [VehicleCatalog.display_name(GameState.active_vehicle()), int(t.damage), int(t.fuel)])
-	row(body, "Eigene Fahrzeuge wechseln (%d in Garage)" % GameState.owned_vehicles.size(), "Garage", func():
-		var bay: Vector3 = game.landmarks.garage.bay
-		DealershipMenu.open(game, "garage", bay, float(game.landmarks.garage.yaw)))
-	var repair := int(t.damage * 9.0)
-	row(body, "Reparieren ($%d)" % repair, "Reparieren", func():
-		if GameState.pay(repair):
-			GameState.truck.damage = 0.0
-			game.car.broken = false
-		reopen.call(), repair > 0 and GameState.can_pay(repair))
-	row(body, "Pickup in die Werkstatt holen (Abschleppen, $120)", "Holen", func():
-		if GameState.pay(120):
-			game.tow_truck_to_garage()
-		reopen.call(), GameState.can_pay(120))
-	heading(body, "Umbauten")
-	for id in Items.UPGRADES:
-		var u: Dictionary = Items.UPGRADES[id]
-		var has: bool = t.upgrades.has(id)
-		row(body, "%s  ($%d)" % [u.name, u.price], "Eingebaut" if has else "Einbauen", func():
-			if GameState.pay(u.price):
-				GameState.truck.upgrades[id] = true
-				game.car.rebuild()
-				game.missions.event("upgrade", {id = id})
-			reopen.call(), not has and GameState.can_pay(u.price))
-	heading(body, "Lackierung ($150)")
-	var h := HFlowContainer.new()
-	body.add_child(h)
-	for i in Items.PAINTS.size():
-		var b := Button.new()
-		b.text = Items.PAINTS[i][0]
-		var sb := Hud._style(Items.PAINTS[i][1], 2)
-		sb.set_content_margin_all(8)
-		b.add_theme_stylebox_override("normal", sb)
-		b.add_theme_color_override("font_color", Color.WHITE if Items.PAINTS[i][1].get_luminance() < 0.5 else Hud.INK)
-		b.pressed.connect(func():
-			if GameState.pay(150):
-				GameState.truck.paint = i
-				game.car.rebuild()
-			reopen.call())
-		h.add_child(b)
+# ------------------------------------------------------------------ Werkstatt (entfernt)
+static func garage(_game: Node) -> void:
+	pass
 
 
 # ------------------------------------------------------------------ Inventar und Werkbank
@@ -595,8 +554,8 @@ static func settings_ui(body: Control) -> void:
 
 static func _butcher_sell_ui(game: Node, body: VBoxContainer, _hud: Hud, reopen: Callable) -> void:
 	text(body, "GASTON: \"You bring me something to cook, oui?\"")
-	text(body, "Tipp: Wild einfach in den roten Kreis legen oder hier vom Pickup/Anhänger verkaufen!")
-	heading(body, "Wild-Verkauf (Hand, Pickup & Anhänger)")
+	text(body, "Tipp: Wild einfach in den roten Kreis legen oder hier vom Pickup verkaufen!")
+	heading(body, "Wild-Verkauf (Hand & Pickup)")
 	var entries: Array = []
 	var ppos: Vector3 = game.player.global_position
 	if game.player.carrying is Carcass:
@@ -605,13 +564,9 @@ static func _butcher_sell_ui(game: Node, body: VBoxContainer, _hud: Hud, reopen:
 		for n in game.car.cargo:
 			if n is Carcass:
 				entries.append({c = n, holder = game.car, src = "Pickup"})
-	if game.trailer and game.trailer.global_position.distance_to(ppos) < 25.0:
-		for n in game.trailer.cargo:
-			if n is Carcass:
-				entries.append({c = n, holder = game.trailer, src = "Anhänger"})
 
 	if entries.is_empty():
-		text(body, "Bring erlegte Tiere her! (Per Hand tragen oder auf Pickup/Anhänger laden)")
+		text(body, "Bring erlegte Tiere her! (Per Hand tragen oder auf Pickup laden)")
 		heading(body, "GASTON Preisliste")
 		for pair in [
 			["Reh / Hirsch", 300], ["Wildschwein", 220], ["Mutanten-Hase", 120],

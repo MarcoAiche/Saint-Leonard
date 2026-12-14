@@ -136,12 +136,10 @@ func rebuild() -> void:
 	damping_relaxation = float(spec.get("damp_relax", 4.5))
 
 	var is_pickup := bool(spec.get("pickup_bolt_ons", false))
-	var paint: Color = Items.PAINTS[int(GameState.truck.paint) % Items.PAINTS.size()][1]
-	var lift := (0.22 if is_pickup else 0.06) if up.has("lift") else 0.0
-	var mud := up.has("mud_tires")
-	_body.position.y = lift
-	_rebuild_vehicle_colliders(spec, lift)
-	var dark := Color(0.14, 0.14, 0.15)
+	var lift := 0.0
+	var mud := false
+	_body.position.y = 0.0
+	_rebuild_vehicle_colliders(spec, 0.0)
 	var loaded := VehicleCatalog.load_vehicle_glb(vehicle_id, false, 1)
 	var has_glb := loaded.root != null
 	if has_glb:
@@ -155,103 +153,35 @@ func rebuild() -> void:
 		fallback.position = Vector3(0, float(spec.get("body_y", -0.40)), float(spec.get("body_z", 0.0)))
 		_body.add_child(fallback)
 
-	# Visuelle Pickup-Anbauten nur an Pickups (L200 / Hilux / Ford), Physik-Umbauten wirken auf alle Autos
-	if is_pickup and vehicle_id == "l200":
-		if up.has("bullbar"):
-			for x in [-0.6, 0.6]:
-				_box(_body, Vector3(0.08, 0.7, 0.08), Vector3(x, 0.3, 2.45), dark)
-			_box(_body, Vector3(1.5, 0.08, 0.08), Vector3(0, 0.62, 2.45), dark)
-			_box(_body, Vector3(1.5, 0.08, 0.08), Vector3(0, 0.1, 2.48), dark)
-		if up.has("winch"):
-			_box(_body, Vector3(0.6, 0.25, 0.25), Vector3(0, 0.0, 2.35), Color(0.2, 0.2, 0.2))
-			_box(_body, Vector3(0.1, 0.1, 0.12), Vector3(0, 0.0, 2.52), Color(0.85, 0.7, 0.1), false)
-		if up.has("roof_rack"):
-			_box(_body, Vector3(1.6, 0.06, 1.6), Vector3(0, 1.45, 0.3), dark)
-			for x in [-0.78, 0.78]:
-				_box(_body, Vector3(0.05, 0.15, 1.6), Vector3(x, 1.4, 0.3), dark)
-			_box(_body, Vector3(0.8, 0.3, 0.6), Vector3(0.3, 1.63, 0.1), Color(0.3, 0.4, 0.25))
-		if up.has("spotlights"):
-			_box(_body, Vector3(1.5, 0.12, 0.12), Vector3(0, 1.42, 1.15), dark)
-			for x in [-0.6, -0.2, 0.2, 0.6]:
-				_box(_body, Vector3(0.24, 0.2, 0.1), Vector3(x, 1.52, 1.18), Color(1, 1, 0.85), false)
-				var s := SpotLight3D.new()
-				s.position = Vector3(x, 1.52 + lift, 1.25)
-				s.rotation.y = PI
-				s.rotation.x = -0.12
-				s.spot_range = 110.0
-				s.spot_angle = 22.0
-				s.light_energy = 6.0
-				s.visible = false
-				add_child(s)
-				_spots.append(s)
-		if up.has("exhaust"):
-			for x in [-0.5, 0.5]:
-				var pipe := _box(_body, Vector3(0.12, 0.12, 0.3), Vector3(x, -0.12, -2.9), Color(0.7, 0.7, 0.72))
-				pipe.rotation.x = 0.1
-		if up.has("armor"):
-			_box(_body, Vector3(1.6, 0.06, 3.2), Vector3(0, -0.26, 0.2), Color(0.5, 0.5, 0.52))
-	elif up.has("spotlights"):
-		# Zusatzscheinwerfer-Lichtkegel auch bei anderen Autos nutzbar
-		var hl_z := float(spec.get("length", 4.8)) * 0.45
-		for x in [-0.45, 0.45]:
-			var s := SpotLight3D.new()
-			s.position = Vector3(x, 0.8 + lift, hl_z)
-			s.rotation.y = PI
-			s.rotation.x = -0.10
-			s.spot_range = 110.0
-			s.spot_angle = 24.0
-			s.light_energy = 5.0
-			s.visible = false
-			add_child(s)
-			_spots.append(s)
-
 	# Räder nach Fahrzeugprofil (bei geladenem GLB bleiben die Physik-Räder unsichtbar, da das GLB eigene Räder hat)
-	var base_r := float(spec.get("wheel_radius", 0.42))
-	var r := (base_r + 0.05) if (mud and is_pickup) else base_r
+	var r := float(spec.get("wheel_radius", 0.42))
 	var wx := float(spec.get("wheel_x", 0.88))
 	var wzf := float(spec.get("wheel_zf", 1.48))
 	var wzr := float(spec.get("wheel_zr", -1.62))
 	var wy := float(spec.get("wheel_y", -0.05))
-	var tire_c := Color(0.1, 0.1, 0.11) if mud else Color(0.14, 0.14, 0.16)
+	var tire_c := Color(0.14, 0.14, 0.16)
 	for p in [Vector3(wx, wy, wzf), Vector3(-wx, wy, wzf), Vector3(wx, wy, wzr), Vector3(-wx, wy, wzr)]:
-		var w := _add_wheel(p + Vector3(0, lift * 0.3, 0), r, p.z > 0, tire_c, Color(0.75, 0.75, 0.78), 0.36 if mud else 0.28)
-		w.wheel_rest_length = suspension_rest_length + lift * 0.5
-		w.suspension_travel = suspension_travel + lift * 0.5
-		w.suspension_stiffness = suspension_stiffness * (0.9 if up.has("lift") else 1.0)
+		var w := _add_wheel(p, r, p.z > 0, tire_c, Color(0.75, 0.75, 0.78), 0.28)
+		w.wheel_rest_length = suspension_rest_length
+		w.suspension_travel = suspension_travel
+		w.suspension_stiffness = suspension_stiffness
 		if has_glb:
 			for ch in w.get_children():
 				if ch is Node3D:
 					(ch as Node3D).visible = false
-		elif mud:
-			for k in 8:
-				var a := TAU * k / 8.0
-				var lug := _box(w, Vector3(0.38, 0.06, 0.1), Vector3(0, cos(a) * r, sin(a) * r), Color(0.08, 0.08, 0.08), false)
-				lug.rotation.x = -a
 
 	var front_z := float(spec.get("length", 5.0)) * 0.46 + float(spec.get("body_z", 0.0))
 	var light_x := float(spec.get("width", 1.85)) * 0.36
-	_add_headlights(front_z, 0.40 + lift, light_x)
-	if can_hitch_trailer():
-		var hpos := get_hitch_local()
-		_box(_body, Vector3(0.08, 0.07, 0.24), Vector3(0, hpos.y - 0.08, hpos.z + 0.10), Color(0.15, 0.15, 0.16))
-		var ball := _box(_body, Vector3(0.08, 0.08, 0.08), hpos, Color(0.6, 0.6, 0.62))
-		ball.name = "Kupplungskugel"
-	if _tarp_node != null:
-		_tarp_node.position.y = _body.position.y
-		if not has_open_bed():
-			_tarp_node.visible = false
-			tarp_on = false
+	_add_headlights(front_z, 0.40, light_x)
 	if _strap_node != null:
 		_strap_node.position.y = _body.position.y
 		if not has_open_bed():
 			_strap_node.visible = false
 	set_lights(lights_on)
-	grip_mult = 1.08 if up.has("mud_tires") and not is_pickup else 1.0
-	offroad_mult = float(spec.get("offroad_base", 1.0)) * (1.38 if mud else 1.0)
-	if up.has("lift"):
-		offroad_mult *= 1.12
+	grip_mult = 1.0
+	offroad_mult = float(spec.get("offroad_base", 1.0))
 	if _engine:
-		_engine.volume_db = 4.0 if up.has("exhaust") else 0.0
+		_engine.volume_db = 0.0
 	if world:
 		_update_surface()
 
@@ -340,8 +270,6 @@ func is_mine() -> bool:
 
 func _on_drive(delta: float, throttle: float, v: float) -> void:
 	var wr := float(get_spec().get("wheel_radius", 0.42))
-	if GameState.truck.upgrades.has("mud_tires") and bool(get_spec().get("pickup_bolt_ons", false)):
-		wr += 0.05
 	for gw in _glb_wheels:
 		if is_instance_valid(gw):
 			gw.rotate_x((v / 3.6) * delta / maxf(wr, 0.15))
@@ -357,18 +285,13 @@ func _on_drive(delta: float, throttle: float, v: float) -> void:
 		GameState.truck.fuel = maxf(0.0, GameState.truck.fuel - moved * 0.0025 - delta * 0.004 * absf(throttle))
 	broken = GameState.truck.damage >= 100.0
 	_smoke.emitting = GameState.truck.damage > 60.0
-	_process_winch(delta)
 	_check_cargo()
 
 
 func _on_bump(speed: float) -> void:
 	if not is_mine():
 		return
-	var up: Dictionary = GameState.truck.upgrades
-	var protect := 0.35 if up.has("armor") else 1.0
-	protect *= float(get_spec().get("damage_mult", 1.0))
-	if up.has("lift"):
-		protect *= 0.7
+	var protect := float(get_spec().get("damage_mult", 1.0))
 	# nur wer im Gelände richtig rast, ruiniert das Auto
 	if speed > 75.0:
 		GameState.truck.damage = minf(100.0, GameState.truck.damage + (speed - 75.0) * 0.0007 * protect)

@@ -142,11 +142,6 @@ script = ExtResource("13_firehall")
 transform = Transform3D(-0.8964186, 0, -0.44320834, 0, 1, 0, 0.44320834, 0, -0.8964186, 1368.1989, 40.148716, -1194.8875)
 script = ExtResource("11_shop")
 
-[node name="Werkstatt" type="Node3D" parent="WorldOverlays/Shops" unique_id=1521692261]
-transform = Transform3D(0.9998, 0, 0.019998666, 0, 1, 0, -0.019998666, 0, 0.9998, 1566.283, 70.371, 114.871)
-script = ExtResource("11_shop")
-station_type = "garage"
-
 [node name="Bauhaus" type="Node3D" parent="WorldOverlays/Shops" unique_id=1148598663]
 transform = Transform3D(0.45448712, 0, -0.8907533, 0, 1, 0, 0.8907533, 0, 0.45448712, 7203.051, 13.158, -8121.993)
 script = ExtResource("11_shop")
@@ -176,11 +171,6 @@ station_type = "police"
 transform = Transform3D(-0.9966927, 0, -0.08126292, 0, 1, 0, 0.08126292, 0, -0.9966927, 54.957, 57.353, 125.764)
 script = ExtResource("11_shop")
 station_type = "camper_rv"
-
-[node name="CampfireSpot" type="Node3D" parent="WorldOverlays/Shops" unique_id=1981611429]
-transform = Transform3D(0.9966929, 0, 0.0812603, 0, 1, 0, -0.0812603, 0, 0.9966929, 20.37, 56.234, 80.68)
-script = ExtResource("11_shop")
-station_type = "campfire"
 
 [node name="ButcherFoodTruck" type="Node3D" parent="WorldOverlays/Shops" unique_id=1210071910]
 transform = Transform3D(-0.11778834, 0, -0.9930387, 0, 1, 0, 0.9930387, 0, -0.11778834, -37.05911, 57.36137, 99.96382)

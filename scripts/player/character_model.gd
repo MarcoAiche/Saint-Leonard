@@ -100,6 +100,13 @@ func _build() -> void:
 	_facing_pivot.name = "FacingPivot"
 	_facing_pivot.rotation.y = 0.0
 	add_child(_facing_pivot)
+	if outfit.get("uniform", false):
+		var opath := "res://assets/characters/officer_female.glb" if str(outfit.get("gender", "male")) == "female" else "res://assets/characters/officer_male.glb"
+		if ResourceLoader.exists(opath):
+			var oscene := load(opath) as PackedScene
+			if oscene:
+				_build_glb(oscene, false, 2.25)
+				return
 	if not outfit.get("uniform", false) and ResourceLoader.exists("res://assets/models/characters/redneck_player.glb"):
 		var glb_wrap := AssetLoader.load_model("res://assets/models/characters/redneck_player.glb", 1.8, func() -> Node3D: return Node3D.new(), false, render_layer)
 		_glb_root = glb_wrap
@@ -310,7 +317,7 @@ func _dress_primitive(o: Dictionary, gut: float) -> void:
 	Outfit.build_body(bh, o, false, render_layer)
 
 
-func _build_glb(scene: PackedScene) -> void:
+func _build_glb(scene: PackedScene, dress := true, target_h := 1.82) -> void:
 	_glb_root = scene.instantiate() as Node3D
 	_glb_root.rotation.y = PI * 0.5
 	_facing_pivot.add_child(_glb_root)
@@ -327,10 +334,14 @@ func _build_glb(scene: PackedScene) -> void:
 				min_y = minf(min_y, c.y)
 				max_y = maxf(max_y, c.y)
 	var h := max_y - min_y
+	if h <= 0.001 or not is_finite(h):
+		var vb := AssetLoader._compute_visual_aabb(_glb_root)
+		min_y = vb.position.y
+		h = vb.size.y
 	if h > 0.001 and is_finite(h):
-		var s := 1.82 / h
+		var s := target_h / h
 		_glb_root.scale = Vector3.ONE * s
-		_glb_root.position.y = -min_y * s - 0.38
+		_glb_root.position.y = (-min_y * s - 0.38) if dress else 0.0
 	for ap in _glb_root.find_children("*", "AnimationPlayer", true, false):
 		_anim = ap as AnimationPlayer
 		break
@@ -346,7 +357,8 @@ func _build_glb(scene: PackedScene) -> void:
 	head = Node3D.new()
 	head.position = Vector3(0, 1.08, 0)
 	add_child(head)
-	_dress_glb()
+	if dress:
+		_dress_glb()
 
 
 ## Farben (Haut, Oberteil, Hose, Haare, Schuhe) und Kleidungsteile für das 3D-Modell
@@ -432,6 +444,7 @@ func set_held_item(slot: String) -> void:
 	var glb_map := {
 		"pistol": ["res://assets/weapons/pistol.glb", 0.055, Vector3(0, PI, 0)],
 		"assault_rifle": ["res://assets/weapons/assault_rifle.glb", 0.14, Vector3(0, PI, 0)],
+		"bolt_action": ["res://assets/weapons/sniper_rifle.glb", 0.075, Vector3(0, -PI * 0.5, 0)],
 		"sniper": ["res://assets/weapons/sniper_rifle.glb", 0.075, Vector3(0, -PI * 0.5, 0)],
 	}
 	if glb_map.has(slot):

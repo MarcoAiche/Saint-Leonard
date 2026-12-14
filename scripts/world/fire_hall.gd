@@ -290,27 +290,23 @@ func _fire_truck(p: Vector3) -> void:
 	var n := Node3D.new()
 	n.position = p
 	add_child(n)
-	var red := Color(0.8, 0.1, 0.08)
-	_tb(n, Vector3(2.3, 1.6, 6.5), Vector3(0, 1.4, 0), red, true)
-	_tb(n, Vector3(2.32, 1.0, 1.8), Vector3(0, 2.4, 2.3), red)
-	_tb(n, Vector3(2.34, 0.6, 1.5), Vector3(0, 2.5, 2.4), Color(0.5, 0.65, 0.75))
-	_tb(n, Vector3(2.0, 0.25, 4.0), Vector3(0, 2.35, -1.0), Color(0.75, 0.75, 0.78))  # Leiter
-	for k in 8:
-		_tb(n, Vector3(2.0, 0.06, 0.06), Vector3(0, 2.5, -2.8 + k * 0.5), Color(0.6, 0.6, 0.62))
-	_tb(n, Vector3(2.34, 0.15, 6.52), Vector3(0, 1.0, 0), Color(0.95, 0.95, 0.95))
-	for x in [-0.6, 0.6]:
-		_tb(n, Vector3(0.3, 0.15, 0.3), Vector3(x, 3.0, 2.6), Color(0.2, 0.4, 1.0))
-	for wp in [Vector3(1.05, 0.55, 2.0), Vector3(-1.05, 0.55, 2.0), Vector3(1.05, 0.55, -2.0), Vector3(-1.05, 0.55, -2.0)]:
-		var tire := Placeables.cyl(n, 0.55, 0.4, wp, Color(0.1, 0.1, 0.1))
-		tire.rotation.z = PI / 2
-	var lbl := Label3D.new()
-	lbl.text = "FF KORPITSCH"
-	lbl.font_size = 64
-	lbl.pixel_size = 0.006
-	lbl.modulate = Color(1, 1, 1)
-	lbl.position = Vector3(1.17, 1.4, 0)
-	lbl.rotation.y = PI / 2
-	n.add_child(lbl)
+	var truck := AssetLoader.load_model("res://assets/models/vehicles/fire_truck.glb", 2.95, func() -> Node3D:
+		var fb := Node3D.new()
+		var red := Color(0.8, 0.1, 0.08)
+		_tb(fb, Vector3(2.3, 1.6, 6.5), Vector3(0, 1.4, 0), red, false)
+		_tb(fb, Vector3(2.32, 1.0, 1.8), Vector3(0, 2.4, 2.3), red)
+		return fb
+	)
+	truck.rotation.y = -PI * 0.5
+	n.add_child(truck)
+	var sb := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(2.4, 2.6, 6.6)
+	cs.shape = bs
+	cs.position = Vector3(0, 1.3, 0)
+	sb.add_child(cs)
+	n.add_child(sb)
 
 
 func _tb(n: Node3D, size: Vector3, pos: Vector3, col: Color, collide := false) -> MeshInstance3D:
