@@ -9,12 +9,40 @@ signal resume_requested
 signal quit_requested
 signal save_requested
 signal menu_requested
+signal shortcut_requested(kind: String)
 signal dev_action(kind: String)
+
+const _PauseMenu := preload("res://scripts/ui/pause_menu.gd")
 
 const INK := Color(0.14, 0.11, 0.11)
 const PAPER := Color(1.0, 0.97, 0.90, 0.94)
 const ACCENT := Color(0.98, 0.78, 0.25)
 const RED := Color(0.85, 0.15, 0.1)
+
+const HUD_BG := Color(0.082, 0.118, 0.118, 0.90)
+const HUD_BG_DEEP := Color(0.064, 0.094, 0.096, 0.92)
+const HUD_BORDER := Color(0.75, 0.63, 0.39, 0.62)
+const HUD_DIVIDER := Color(0.75, 0.63, 0.39, 0.28)
+const HUD_TEXT := Color(0.96, 0.94, 0.89)
+const HUD_MUTED := Color(0.66, 0.70, 0.67)
+const HUD_GOLD := Color(0.90, 0.72, 0.30)
+const HUD_KEY_BG := Color(0.84, 0.68, 0.36)
+const HUD_KEY_TXT := Color(0.10, 0.08, 0.06)
+const HUD_GREEN := Color(0.35, 0.77, 0.28)
+const HUD_TEAL := Color(0.18, 0.54, 0.51)
+const HUD_RED := Color(0.84, 0.29, 0.27)
+const HUD_TRACK := Color(0.13, 0.18, 0.18, 0.95)
+const SLOT_NAMES := {
+	sniper = "Scharfschützengewehr",
+	pistol = "Pistole",
+	shotgun = "Schrotflinte",
+	bolt_action = "Jagdgewehr",
+	assault_rifle = "AK-47",
+	lmg = "LMG",
+	bazooka = "Bazooka",
+	plasma_blaster = "Blaster",
+	none = "Hände frei",
+}
 
 const HELP_WALK := "[W A S D]  laufen   [Shift] rennen   [C] ducken\n[Maus links] schießen   [rechts] zielen\n[1-3] Waffen  [4] nichts  [R] laden\n[L] Taschenlampe   [V] Ansicht\n[F] benutzen / einsteigen / tragen\n[I] Inventar   [P] Handy   [M] Karte\n[Z] rauchen   [X] trinken   [N] Minimap\n[F1] Hilfe   [Esc] Pause"
 const HELP_DRIVE := "[W] Gas   [S] Bremse/Rückwärts   [A D] lenken\n[Leertaste] Handbremse   [H] hupen\n[L] Licht   [K] Radio   [T] Seilwinde\n[R] aufstellen   [V] Ansicht\n[F] aussteigen   [G] Ladefläche\n[M] Karte   [P] Handy   [F1] Hilfe"
@@ -24,28 +52,39 @@ var big_map: Minimap
 var menu_root: Control
 var root: Control
 var _map_panel: Control
+var _place_panel: PanelContainer
 var _place: Label
 var _sub: Label
+var _weather_icon: _HudIcon
 var _clock: Label
 var _money: Label
 var _prompt: PanelContainer
+var _prompt_key_box: PanelContainer
+var _prompt_key_lbl: Label
 var _prompt_label: Label
 var _speedo: PanelContainer
 var _speed_label: Label
-var _speed_bar: ProgressBar
+var _speed_bar: _SegmentedBar
 var _fuel_bar: ProgressBar
 var _dmg_bar: ProgressBar
 var _surface_label: Label
 var _help: PanelContainer
 var _help_label: Label
-var _map_holder: PanelContainer
+var _map_holder: Control
 var _pause: Control
+var pause_menu: _PauseMenu
 var _toast: Label
 var _toast_time := 0.0
 var _alert: Label
 var _crosshair: Control
 var _scope: Control
 var _hp_bar: ProgressBar
+var _hp_pct: Label
+var _stamina_bar: ProgressBar
+var _stam_pct: Label
+var _weapon_icon: _HudIcon
+var _weapon_name: Label
+var _bac_pill: PanelContainer
 var _bac_label: Label
 var _ammo: Label
 var _progress: ProgressBar
@@ -58,6 +97,8 @@ var _msg_box: VBoxContainer
 var _status: PanelContainer
 var _hit: Control
 var _drunk_fx: ColorRect
+var _active_slot := "none"
+var _driving := false
 const DRUNK_SHADER := """
 shader_type canvas_item;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
@@ -115,60 +156,177 @@ func _ready() -> void:
 			_hit.draw_line(d * 7.0, d * 16.0, c, 3.0))
 
 	# Ort, Uhrzeit, Geld oben links
-	var place_panel := panel(root)
-	_anchor(place_panel, Control.PRESET_TOP_LEFT)
-	var vb := VBoxContainer.new()
-	place_panel.add_child(vb)
+	var top_card := _hud_card(root, 330.0, 16, 12)
+	_place_panel = top_card[0]
+	_anchor(_place_panel, Control.PRESET_TOP_LEFT, 26)
+	var vb: VBoxContainer = top_card[1]
+	var p_hdr := HBoxContainer.new()
+	p_hdr.add_theme_constant_override("separation", 10)
+	vb.add_child(p_hdr)
+	var pin_ic := _HudIcon.new()
+	pin_ic.kind = "pin"
+	pin_ic.col = HUD_GOLD
+	pin_ic.custom_minimum_size = Vector2(24, 28)
+	pin_ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p_hdr.add_child(pin_ic)
+	var p_txt := VBoxContainer.new()
+	p_txt.add_theme_constant_override("separation", 1)
+	p_txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p_hdr.add_child(p_txt)
 	_place = Label.new()
-	_place.add_theme_font_size_override("font_size", 24)
-	vb.add_child(_place)
+	_place.add_theme_font_size_override("font_size", 23)
+	_place.add_theme_color_override("font_color", HUD_TEXT)
+	p_txt.add_child(_place)
 	_sub = Label.new()
 	_sub.add_theme_font_size_override("font_size", 15)
-	_sub.add_theme_color_override("font_color", INK.lightened(0.3))
-	vb.add_child(_sub)
+	_sub.add_theme_color_override("font_color", HUD_MUTED)
+	p_txt.add_child(_sub)
+	_hud_divider(vb)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
+	row.add_theme_constant_override("separation", 14)
 	vb.add_child(row)
+	var row_l := HBoxContainer.new()
+	row_l.add_theme_constant_override("separation", 7)
+	row_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(row_l)
+	_weather_icon = _HudIcon.new()
+	_weather_icon.kind = "sun"
+	_weather_icon.col = HUD_GOLD
+	_weather_icon.custom_minimum_size = Vector2(18, 18)
+	_weather_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row_l.add_child(_weather_icon)
 	_clock = Label.new()
 	_clock.add_theme_font_size_override("font_size", 16)
-	row.add_child(_clock)
+	_clock.add_theme_color_override("font_color", HUD_TEXT)
+	row_l.add_child(_clock)
+	var row_r := HBoxContainer.new()
+	row_r.add_theme_constant_override("separation", 6)
+	row_r.alignment = BoxContainer.ALIGNMENT_END
+	row.add_child(row_r)
+	var coin_ic := _HudIcon.new()
+	coin_ic.kind = "coin"
+	coin_ic.col = HUD_GOLD
+	coin_ic.custom_minimum_size = Vector2(20, 18)
+	coin_ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row_r.add_child(coin_ic)
 	_money = Label.new()
-	_money.add_theme_font_size_override("font_size", 16)
-	_money.add_theme_color_override("font_color", Color(0.1, 0.45, 0.15))
-	row.add_child(_money)
+	_money.add_theme_font_size_override("font_size", 18)
+	_money.add_theme_color_override("font_color", HUD_GOLD)
+	row_r.add_child(_money)
 
 	# Status unten links
-	_status = panel(root)
-	_status.custom_minimum_size = Vector2(230, 0)
-	var sv := VBoxContainer.new()
-	_status.add_child(sv)
-	_hp_bar = _bar(sv, "Gesundheit", Color(0.85, 0.25, 0.2))
+	var st_card := _hud_card(root, 330.0, 16, 13)
+	_status = st_card[0]
+	var sv: VBoxContainer = st_card[1]
+	var hp_pair := _hud_stat_row(sv, "heart", HUD_GREEN, "Gesundheit", HUD_GREEN)
+	_hp_bar = hp_pair[0]
+	_hp_pct = hp_pair[1]
+	var stam_pair := _hud_stat_row(sv, "bolt", HUD_TEAL, "Ausdauer", HUD_TEAL)
+	_stamina_bar = stam_pair[0]
+	_stam_pct = stam_pair[1]
+	_hud_divider(sv)
 	var r2 := HBoxContainer.new()
+	r2.add_theme_constant_override("separation", 10)
 	sv.add_child(r2)
+	_weapon_icon = _HudIcon.new()
+	_weapon_icon.kind = "rifle"
+	_weapon_icon.col = HUD_GOLD
+	_weapon_icon.custom_minimum_size = Vector2(30, 30)
+	_weapon_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r2.add_child(_weapon_icon)
+	var wpn_vb := VBoxContainer.new()
+	wpn_vb.add_theme_constant_override("separation", 1)
+	wpn_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r2.add_child(wpn_vb)
+	_weapon_name = Label.new()
+	_weapon_name.text = "Hände frei"
+	_weapon_name.add_theme_font_size_override("font_size", 15)
+	_weapon_name.add_theme_color_override("font_color", HUD_TEXT)
+	wpn_vb.add_child(_weapon_name)
 	_ammo = Label.new()
-	_ammo.add_theme_font_size_override("font_size", 18)
-	r2.add_child(_ammo)
+	_ammo.add_theme_font_size_override("font_size", 19)
+	_ammo.add_theme_color_override("font_color", HUD_TEXT)
+	wpn_vb.add_child(_ammo)
+	_bac_pill = PanelContainer.new()
+	_bac_pill.visible = false
+	_bac_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_bac_pill.add_theme_stylebox_override("panel", _hud_style(Color(0.24, 0.17, 0.08, 0.90), HUD_GOLD, 1, 14, 12, 4, 4))
+	r2.add_child(_bac_pill)
 	_bac_label = Label.new()
-	_bac_label.add_theme_font_size_override("font_size", 16)
-	_bac_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_bac_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	r2.add_child(_bac_label)
-	_anchor(_status, Control.PRESET_BOTTOM_LEFT)
+	_bac_label.add_theme_font_size_override("font_size", 15)
+	_bac_label.add_theme_color_override("font_color", HUD_GOLD)
+	_bac_pill.add_child(_bac_label)
+	_anchor(_status, Control.PRESET_BOTTOM_LEFT, 26)
 
 	# Minimap und Hilfe oben rechts
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 12)
 	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(right)
-	_anchor(right, Control.PRESET_TOP_RIGHT)
-	_map_holder = panel(right)
+	_anchor(right, Control.PRESET_TOP_RIGHT, 26)
+
+	var map_vbox := VBoxContainer.new()
+	map_vbox.add_theme_constant_override("separation", 0)
+	map_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right.add_child(map_vbox)
+	_map_holder = map_vbox
+
+	var mini_wrap := Control.new()
+	mini_wrap.custom_minimum_size = Vector2(268, 266)
+	mini_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_vbox.add_child(mini_wrap)
+
+	var mini_frame := PanelContainer.new()
+	mini_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mini_frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mini_frame.offset_top = 14
+	var mf_sb := _hud_style(Color(0.14, 0.13, 0.10, 0.96), Color(0.80, 0.66, 0.38, 0.90), 2, 10, 3, 3, 10)
+	mini_frame.add_theme_stylebox_override("panel", mf_sb)
+	mini_wrap.add_child(mini_frame)
+
 	minimap = Minimap.new()
-	minimap.custom_minimum_size = Vector2(210, 210)
-	_map_holder.add_child(minimap)
-	_help = panel(right)
+	minimap.set_anchors_preset(Control.PRESET_FULL_RECT)
+	minimap.custom_minimum_size = Vector2(258, 242)
+	mini_frame.add_child(minimap)
+
+	var compass := _CompassBadge.new()
+	compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	compass.position = Vector2(120, 0)
+	compass.size = Vector2(28, 28)
+	mini_wrap.add_child(compass)
+
+	var mini_ftr := PanelContainer.new()
+	mini_ftr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mini_ftr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	mini_ftr.custom_minimum_size = Vector2(232, 32)
+	var mini_ftr_sb := _hud_style(HUD_BG_DEEP, HUD_BORDER, 2, 10, 12, 4, 8)
+	mini_ftr_sb.corner_radius_top_left = 0
+	mini_ftr_sb.corner_radius_top_right = 0
+	mini_ftr_sb.border_width_top = 0
+	mini_ftr.add_theme_stylebox_override("panel", mini_ftr_sb)
+	map_vbox.add_child(mini_ftr)
+	var mini_ftr_hb := HBoxContainer.new()
+	mini_ftr_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	mini_ftr_hb.add_theme_constant_override("separation", 14)
+	mini_ftr.add_child(mini_ftr_hb)
+	for pair in [["M", "Karte"], ["N", "Aus"]]:
+		var item_hb := HBoxContainer.new()
+		item_hb.add_theme_constant_override("separation", 6)
+		mini_ftr_hb.add_child(item_hb)
+		item_hb.add_child(_hud_keycap(pair[0], 22, 12)[0])
+		var lbl := Label.new()
+		lbl.text = pair[1]
+		lbl.add_theme_font_size_override("font_size", 13)
+		lbl.add_theme_color_override("font_color", HUD_MUTED)
+		item_hb.add_child(lbl)
+
+	var help_card := _hud_card(right, 0.0, 14, 12)
+	_help = help_card[0]
+	var help_vb: VBoxContainer = help_card[1]
 	_help_label = Label.new()
 	_help_label.add_theme_font_size_override("font_size", 14)
-	_help.add_child(_help_label)
+	_help_label.add_theme_color_override("font_color", HUD_TEXT)
+	help_vb.add_child(_help_label)
 	_help.visible = false
 
 	# Nachrichten (Handy-Benachrichtigungen) rechts unter der Minimap
@@ -176,29 +334,46 @@ func _ready() -> void:
 	_msg_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_msg_box.custom_minimum_size = Vector2(320, 0)
 	root.add_child(_msg_box)
-	_msg_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 20)
+	_msg_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 26)
 	_msg_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
-	# Hinweis unten Mitte
-	_prompt = panel(root, ACCENT)
-	_anchor(_prompt, Control.PRESET_CENTER_BOTTOM, 40)
+	# Hinweis unten Mitte (Interaktions-Pill)
+	_prompt = PanelContainer.new()
+	_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pr_sb := _hud_style(HUD_BG_DEEP, HUD_BORDER, 2, 24, 18, 9, 10)
+	pr_sb.content_margin_right = 22
+	_prompt.add_theme_stylebox_override("panel", pr_sb)
+	root.add_child(_prompt)
+	_anchor(_prompt, Control.PRESET_CENTER_BOTTOM, 34)
+	var pr_hb := HBoxContainer.new()
+	pr_hb.add_theme_constant_override("separation", 12)
+	_prompt.add_child(pr_hb)
+	var pk := _hud_keycap("F", 28, 16)
+	_prompt_key_box = pk[0]
+	_prompt_key_lbl = pk[1]
+	_prompt_key_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pr_hb.add_child(_prompt_key_box)
 	_prompt_label = Label.new()
-	_prompt_label.add_theme_font_size_override("font_size", 20)
-	_prompt.add_child(_prompt_label)
+	_prompt_label.add_theme_font_size_override("font_size", 19)
+	_prompt_label.add_theme_color_override("font_color", HUD_TEXT)
+	pr_hb.add_child(_prompt_label)
 	_prompt.visible = false
 
 	_progress = ProgressBar.new()
-	_progress.custom_minimum_size = Vector2(300, 16)
+	_progress.custom_minimum_size = Vector2(300, 14)
 	_progress.show_percentage = false
+	var prog_bars := _hud_bar_style(HUD_GOLD, true)
+	_progress.add_theme_stylebox_override("background", prog_bars[0])
+	_progress.add_theme_stylebox_override("fill", prog_bars[1])
 	_progress.visible = false
 	root.add_child(_progress)
-	_anchor(_progress, Control.PRESET_CENTER_BOTTOM, 110)
+	_anchor(_progress, Control.PRESET_CENTER_BOTTOM, 100)
 
 	# Kurze Meldung oben Mitte
 	_toast = Label.new()
 	_toast.add_theme_font_size_override("font_size", 24)
-	_toast.add_theme_color_override("font_color", Color.WHITE)
-	_toast.add_theme_color_override("font_outline_color", INK)
+	_toast.add_theme_color_override("font_color", HUD_TEXT)
+	_toast.add_theme_color_override("font_outline_color", Color(0.06, 0.08, 0.08))
 	_toast.add_theme_constant_override("outline_size", 10)
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(_toast)
@@ -214,33 +389,46 @@ func _ready() -> void:
 	_anchor(_alert, Control.PRESET_CENTER_TOP, 75)
 
 	# Tacho unten rechts
-	_speedo = panel(root)
-	_speedo.custom_minimum_size = Vector2(210, 0)
-	var spv := VBoxContainer.new()
-	_speedo.add_child(spv)
+	var sp_card := _hud_card(root, 290.0, 16, 13)
+	_speedo = sp_card[0]
+	var spv: VBoxContainer = sp_card[1]
 	var srow := HBoxContainer.new()
-	srow.alignment = BoxContainer.ALIGNMENT_END
+	srow.add_theme_constant_override("separation", 8)
 	spv.add_child(srow)
 	_speed_label = Label.new()
-	_speed_label.add_theme_font_size_override("font_size", 48)
+	_speed_label.add_theme_font_size_override("font_size", 50)
+	_speed_label.add_theme_color_override("font_color", HUD_TEXT)
 	_speed_label.text = "0"
 	srow.add_child(_speed_label)
+	var u_wrap := MarginContainer.new()
+	u_wrap.add_theme_constant_override("margin_bottom", 8)
+	u_wrap.size_flags_vertical = Control.SIZE_SHRINK_END
+	srow.add_child(u_wrap)
 	var unit := Label.new()
-	unit.text = " km/h"
+	unit.text = "km/h"
 	unit.add_theme_font_size_override("font_size", 18)
-	unit.size_flags_vertical = Control.SIZE_SHRINK_END
-	srow.add_child(unit)
-	_speed_bar = ProgressBar.new()
-	_speed_bar.max_value = 140
-	_speed_bar.show_percentage = false
-	_speed_bar.custom_minimum_size.y = 10
+	unit.add_theme_color_override("font_color", HUD_MUTED)
+	u_wrap.add_child(unit)
+	_speed_bar = _SegmentedBar.new()
+	_speed_bar.custom_minimum_size = Vector2(0, 11)
 	spv.add_child(_speed_bar)
-	_fuel_bar = _bar(spv, "Tank", Color(0.9, 0.6, 0.1))
-	_dmg_bar = _bar(spv, "Schaden", Color(0.75, 0.2, 0.2))
+	_fuel_bar = _hud_veh_bar(spv, "fuel", HUD_GOLD, "Tank", HUD_GOLD)
+	_dmg_bar = _hud_veh_bar(spv, "wrench", HUD_GOLD, "Schaden", HUD_RED)
+	_hud_divider(spv)
+	var surf_hb := HBoxContainer.new()
+	surf_hb.add_theme_constant_override("separation", 8)
+	spv.add_child(surf_hb)
+	var road_ic := _HudIcon.new()
+	road_ic.kind = "road"
+	road_ic.col = HUD_MUTED
+	road_ic.custom_minimum_size = Vector2(18, 16)
+	road_ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	surf_hb.add_child(road_ic)
 	_surface_label = Label.new()
-	_surface_label.add_theme_font_size_override("font_size", 14)
-	spv.add_child(_surface_label)
-	_anchor(_speedo, Control.PRESET_BOTTOM_RIGHT)
+	_surface_label.add_theme_font_size_override("font_size", 15)
+	_surface_label.add_theme_color_override("font_color", HUD_MUTED)
+	surf_hb.add_child(_surface_label)
+	_anchor(_speedo, Control.PRESET_BOTTOM_RIGHT, 26)
 	_speedo.visible = false
 
 	# Große Karte (M)
@@ -566,6 +754,156 @@ func _input(event: InputEvent) -> void:
 			_perf_t = 1.0
 
 
+func _hud_style(bg: Color, border := HUD_BORDER, bw := 2, rad := 12, pad_x := 0, pad_y := 0, shadow := 10) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(bw)
+	sb.set_corner_radius_all(rad)
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	sb.shadow_color = Color(0, 0, 0, 0.36)
+	sb.shadow_size = shadow
+	sb.shadow_offset = Vector2(0, 4)
+	return sb
+
+
+func _hud_card(parent: Control, min_w := 0.0, pad_x := 16, pad_y := 13) -> Array:
+	var outer := PanelContainer.new()
+	outer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if min_w > 0.0:
+		outer.custom_minimum_size = Vector2(min_w, 0)
+	outer.add_theme_stylebox_override("panel", _hud_style(HUD_BG, HUD_BORDER, 2, 12, pad_x, pad_y, 10))
+	parent.add_child(outer)
+
+	var vb := VBoxContainer.new()
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_theme_constant_override("separation", 8)
+	outer.add_child(vb)
+	return [outer, vb]
+
+
+func _hud_divider(parent: Control) -> void:
+	var d := ColorRect.new()
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	d.custom_minimum_size = Vector2(0, 1)
+	d.color = HUD_DIVIDER
+	parent.add_child(d)
+
+
+func _hud_bar_style(fill_col: Color, with_border := false) -> Array:
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = HUD_TRACK
+	bg.set_corner_radius_all(5)
+	if with_border:
+		bg.border_color = HUD_BORDER
+		bg.set_border_width_all(1)
+	var fl := StyleBoxFlat.new()
+	fl.bg_color = fill_col
+	fl.set_corner_radius_all(5)
+	return [bg, fl]
+
+
+func _hud_keycap(txt: String, sz := 22, font_sz := 12) -> Array:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.custom_minimum_size = Vector2(sz, sz)
+	p.add_theme_stylebox_override("panel", _hud_style(HUD_KEY_BG, Color(0.95, 0.84, 0.56, 0.8), 1, 5, 5, 2, 2))
+	var l := Label.new()
+	l.text = txt
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", font_sz)
+	l.add_theme_color_override("font_color", HUD_KEY_TXT)
+	p.add_child(l)
+	return [p, l]
+
+
+func _hud_stat_row(parent: Control, icon_kind: String, icon_col: Color, title: String, fill_col: Color) -> Array:
+	var hb := HBoxContainer.new()
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_theme_constant_override("separation", 10)
+	parent.add_child(hb)
+	var ic := _HudIcon.new()
+	ic.kind = icon_kind
+	ic.col = icon_col
+	ic.custom_minimum_size = Vector2(22, 22)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(ic)
+	var vb := VBoxContainer.new()
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_theme_constant_override("separation", 4)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(vb)
+	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(top)
+	var t_lbl := Label.new()
+	t_lbl.text = title
+	t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t_lbl.add_theme_font_size_override("font_size", 15)
+	t_lbl.add_theme_color_override("font_color", HUD_TEXT)
+	top.add_child(t_lbl)
+	var pct := Label.new()
+	pct.text = "100%"
+	pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	pct.add_theme_font_size_override("font_size", 15)
+	pct.add_theme_color_override("font_color", HUD_TEXT)
+	top.add_child(pct)
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, 9)
+	var styles := _hud_bar_style(fill_col)
+	bar.add_theme_stylebox_override("background", styles[0])
+	bar.add_theme_stylebox_override("fill", styles[1])
+	vb.add_child(bar)
+	return [bar, pct]
+
+
+func _hud_veh_bar(parent: Control, icon_kind: String, icon_col: Color, title: String, fill_col: Color) -> ProgressBar:
+	var hb := HBoxContainer.new()
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_theme_constant_override("separation", 8)
+	parent.add_child(hb)
+	var ic := _HudIcon.new()
+	ic.kind = icon_kind
+	ic.col = icon_col
+	ic.custom_minimum_size = Vector2(18, 18)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(ic)
+	var lbl := Label.new()
+	lbl.text = title
+	lbl.custom_minimum_size.x = 72
+	lbl.add_theme_font_size_override("font_size", 15)
+	lbl.add_theme_color_override("font_color", HUD_TEXT)
+	hb.add_child(lbl)
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(110, 9)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var styles := _hud_bar_style(fill_col)
+	bar.add_theme_stylebox_override("background", styles[0])
+	bar.add_theme_stylebox_override("fill", styles[1])
+	hb.add_child(bar)
+	return bar
+
+
+static func _fmt_dots(n: int) -> String:
+	var neg := n < 0
+	var s := str(abs(n))
+	var out := ""
+	var cnt := 0
+	for i in range(s.length() - 1, -1, -1):
+		if cnt > 0 and cnt % 3 == 0:
+			out = "." + out
+		out = s[i] + out
+		cnt += 1
+	return ("-" + out) if neg else out
+
+
 func _bar(parent: Control, title: String, color: Color) -> ProgressBar:
 	var h := HBoxContainer.new()
 	parent.add_child(h)
@@ -722,48 +1060,21 @@ static func make_theme() -> Theme:
 
 
 func _build_pause(parent: Control) -> void:
-	_pause = ColorRect.new()
-	(_pause as ColorRect).color = Color(0.05, 0.08, 0.15, 0.45)
-	_pause.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_pause.visible = false
-	parent.add_child(_pause)
-	var box := panel(_pause)
-	box.custom_minimum_size = Vector2(340, 0)
-	box.mouse_filter = Control.MOUSE_FILTER_STOP
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
-	box.add_child(vb)
-	var title := Label.new()
-	title.text = "Saint Leonard"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 30)
-	vb.add_child(title)
-	var settings_box := VBoxContainer.new()
-	settings_box.visible = false
-	var buttons := [
-		["Weiterspielen", func(): resume_requested.emit()],
-		["Speichern", func(): save_requested.emit()],
-		["Einstellungen", func(): settings_box.visible = not settings_box.visible],
-		["Steuerung anzeigen", func(): toggle_help()],
-		["Speichern und zum Hauptmenü", func(): menu_requested.emit()],
-		["Speichern und beenden", func(): quit_requested.emit()],
-	]
-	for b in buttons:
-		var btn := Button.new()
-		btn.text = b[0]
-		btn.pressed.connect(b[1])
-		btn.pressed.connect(func(): Sfx.play_2d(self, Sfx.click(), -6.0))
-		vb.add_child(btn)
-	vb.add_child(settings_box)
-	Menus.settings_ui(settings_box)
-	settings_box.visibility_changed.connect(func(): _anchor(box, Control.PRESET_CENTER, 0))
-	_anchor(box, Control.PRESET_CENTER, 0)
+	pause_menu = _PauseMenu.new()
+	pause_menu.resume_requested.connect(func(): resume_requested.emit())
+	pause_menu.save_requested.connect(func(): save_requested.emit())
+	pause_menu.menu_requested.connect(func(): menu_requested.emit())
+	pause_menu.quit_requested.connect(func(): quit_requested.emit())
+	pause_menu.shortcut_requested.connect(func(kind: String): shortcut_requested.emit(kind))
+	parent.add_child(pause_menu)
+	_pause = pause_menu
 
 
 # ------------------------------------------------------------------ von außen
 
 func set_driving(on: bool) -> void:
-	_speedo.visible = on
+	_driving = on
+	_speedo.visible = on and not _pause.visible
 	_help_label.text = HELP_DRIVE if on else HELP_WALK
 	minimap.meters_per_px = 2.6 if on else 1.4
 
@@ -772,7 +1083,7 @@ func set_place(title: String, sub: String, warn := false) -> void:
 	_place.text = title
 	_sub.text = sub
 	_sub.visible = not sub.is_empty()
-	_sub.add_theme_color_override("font_color", RED if warn else INK.lightened(0.3))
+	_sub.add_theme_color_override("font_color", HUD_RED if warn else HUD_MUTED)
 
 
 func toggle_map() -> void:
@@ -785,11 +1096,22 @@ func map_open() -> bool:
 
 
 func set_minimap(on: bool) -> void:
-	_map_holder.visible = on
+	_map_holder.visible = on and not _pause.visible
 
 
 func set_prompt(text: String) -> void:
-	_prompt.visible = not text.is_empty()
+	if text.is_empty():
+		_prompt.visible = false
+		return
+	_prompt.visible = true
+	if text.begins_with("["):
+		var close := text.find("]")
+		if close > 1:
+			_prompt_key_box.visible = true
+			_prompt_key_lbl.text = text.substr(1, close - 1)
+			_prompt_label.text = text.substr(close + 1).strip_edges()
+			return
+	_prompt_key_box.visible = false
 	_prompt_label.text = text
 
 
@@ -802,6 +1124,7 @@ func set_speed(kmh: float, fuel: float, damage: float, surface: String, max_kmh 
 	_speed_label.text = str(roundi(absf(kmh)))
 	_speed_bar.max_value = maxf(max_kmh, 60.0)
 	_speed_bar.value = absf(kmh)
+	_speed_bar.queue_redraw()
 	_fuel_bar.value = clampf(fuel / maxf(tank_cap, 1.0) * 100.0, 0.0, 100.0)
 	_dmg_bar.value = damage
 	_surface_label.text = surface
@@ -819,12 +1142,16 @@ func toast(text: String, seconds := 2.5) -> void:
 
 ## Benachrichtigung am Rand (wie am Handy)
 func notify(from: String, text: String) -> void:
-	var p := panel(_msg_box)
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", _hud_style(HUD_BG, HUD_BORDER, 2, 12, 14, 12, 8))
+	_msg_box.add_child(p)
 	var l := Label.new()
 	l.text = "%s\n%s" % [from, text]
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = 300
 	l.add_theme_font_size_override("font_size", 14)
+	l.add_theme_color_override("font_color", HUD_TEXT)
 	p.add_child(l)
 	Sfx.play_2d(self, Sfx.ping(), -10.0)
 	var tw := create_tween()
@@ -840,6 +1167,24 @@ func toggle_help() -> void:
 
 
 func show_pause(on: bool) -> void:
+	if _place_panel:
+		_place_panel.visible = not on
+	if _status:
+		_status.visible = not on
+	if _map_holder:
+		_map_holder.visible = (not on) and GameState.minimap_on
+	if _speedo:
+		_speedo.visible = (not on) and _driving
+	if _prompt and on:
+		_prompt.visible = false
+	if _help and on:
+		_help.visible = false
+	if _toast:
+		_toast.visible = not on
+	if _alert:
+		_alert.visible = not on
+	if on and pause_menu:
+		pause_menu.refresh(get_parent(), _place.text)
 	_pause.visible = on
 
 
@@ -856,6 +1201,7 @@ func show_wasted(on: bool, secs: int = 5, has_house: bool = false) -> void:
 
 ## Ansicht durch Zielfernrohr / Fernglas / Fadenkreuz
 func set_view(first_person: bool, aiming: bool, slot: String, driving: bool) -> void:
+	_active_slot = slot
 	_scope.visible = aiming and WeaponHand.has_scope(slot) and first_person and not driving and not menus_open()
 	_crosshair.visible = first_person and not driving and slot != "none" and not _scope.visible
 	if _scope.visible:
@@ -863,15 +1209,30 @@ func set_view(first_person: bool, aiming: bool, slot: String, driving: bool) -> 
 
 
 func update_status() -> void:
-	_clock.text = "%s  Tag %d  %s" % [GameState.clock_text(), GameState.day, {clear = "sonnig", cloudy = "bewölkt", fog = "Nebel", rain = "Regen"}.get(GameState.weather, "")]
-	_money.text = "$%d" % GameState.money
+	_clock.text = "%s · Tag %d" % [GameState.clock_text(), GameState.day]
+	var wk: String = str({clear = "sun", cloudy = "cloud", fog = "fog", rain = "rain"}.get(GameState.weather, "sun"))
+	if _weather_icon.kind != wk:
+		_weather_icon.kind = wk
+		_weather_icon.queue_redraw()
+	_money.text = "€ %s" % _fmt_dots(GameState.money)
 	_hp_bar.value = GameState.health
-	_ammo.text = "Patronen %d/%d" % [GameState.loaded, GameState.count("ammo")] if (GameState.has("pistol") or GameState.has("assault_rifle") or GameState.has("sniper") or GameState.has("shotgun") or GameState.has("bolt_action") or GameState.has("lmg") or GameState.has("bazooka") or GameState.has("plasma_blaster")) else ""
+	_hp_pct.text = "%d%%" % roundi(clampf(GameState.health, 0.0, 100.0))
+	_stamina_bar.value = GameState.stamina
+	_stam_pct.text = "%d%%" % roundi(clampf(GameState.stamina, 0.0, 100.0))
+	_weapon_name.text = SLOT_NAMES.get(_active_slot, "Hände frei")
+	var has_gun := (GameState.has("pistol") or GameState.has("assault_rifle") or GameState.has("sniper") or GameState.has("shotgun") or GameState.has("bolt_action") or GameState.has("lmg") or GameState.has("bazooka") or GameState.has("plasma_blaster"))
+	_ammo.text = "%d / %d" % [GameState.loaded, GameState.count("ammo")] if (_active_slot != "none" or has_gun) else "—"
+	var w_col := HUD_GOLD if _active_slot != "none" else HUD_MUTED
+	if _weapon_icon.col != w_col:
+		_weapon_icon.col = w_col
+		_weapon_icon.queue_redraw()
 	if _drunk_fx:
 		_drunk_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pm := GameState.promille()
-	_bac_label.text = "%.1f ‰" % pm if pm >= 0.1 else ""
-	_bac_label.add_theme_color_override("font_color", RED if pm >= 0.5 else INK)
+	_bac_pill.visible = pm >= 0.1
+	if _bac_pill.visible:
+		_bac_label.text = "%.1f ‰" % pm
+		_bac_label.add_theme_color_override("font_color", HUD_RED if pm >= 0.5 else HUD_GOLD)
 
 
 # ------------------------------------------------------------------ Dialoge
@@ -977,3 +1338,103 @@ func _process(delta: float) -> void:
 			_perf_lbl.text = "FPS: %.0f  (Proc: %.1f ms | Phys: %.1f ms)\nObj: %d | Nodes: %d | Orphans: %d\nDraw Calls: %d | Prims: %d\nPhys3D Active: %d | Pos: (%.1f, %.1f)\nAnimals: %d (nearest: %s)" % [
 				fps, pt, pht, objs, nodes, orphans, calls, prims, phys, ppos.x, ppos.y, an_count, near_txt
 			]
+
+
+# ------------------------------------------------------------------ HUD-Grafikelemente
+
+class _HudIcon extends Control:
+	var kind := "pin"
+	var col := Color.WHITE
+
+	func _draw() -> void:
+		var c := size * 0.5
+		match kind:
+			"pin":
+				draw_arc(c + Vector2(0, -3.5), 6.2, 0.0, TAU, 20, col, 2.2, true)
+				draw_circle(c + Vector2(0, -3.5), 2.3, col)
+				draw_line(Vector2(c.x - 5.2, c.y + 0.5), Vector2(c.x, c.y + 10.0), col, 2.2, true)
+				draw_line(Vector2(c.x + 5.2, c.y + 0.5), Vector2(c.x, c.y + 10.0), col, 2.2, true)
+			"sun":
+				draw_circle(c, 3.8, col)
+				for i in 8:
+					var a := TAU * float(i) / 8.0
+					var d := Vector2(cos(a), sin(a))
+					draw_line(c + d * 5.2, c + d * 7.6, col, 1.6, true)
+			"cloud":
+				draw_circle(c + Vector2(-2.5, 1.0), 4.0, col)
+				draw_circle(c + Vector2(2.2, 0.2), 4.8, col)
+				draw_circle(c + Vector2(5.2, 2.0), 3.2, col)
+			"fog":
+				for y_off in [-3.5, 0.0, 3.5]:
+					draw_line(Vector2(c.x - 7, c.y + y_off), Vector2(c.x + 7, c.y + y_off), col, 2.0, true)
+			"rain":
+				draw_circle(c + Vector2(-2.0, -2.5), 3.6, col)
+				draw_circle(c + Vector2(2.5, -2.0), 4.0, col)
+				for rx in [-3.5, 0.5, 4.5]:
+					draw_line(Vector2(c.x + rx, c.y + 3.0), Vector2(c.x + rx - 1.5, c.y + 7.5), Color(0.45, 0.78, 0.95), 1.6, true)
+			"coin":
+				draw_circle(c, 7.8, col)
+				draw_arc(c, 5.2, 0.0, TAU, 16, Color(0.18, 0.13, 0.06), 1.4, true)
+			"heart":
+				draw_circle(c + Vector2(-3.5, -2.0), 4.2, col)
+				draw_circle(c + Vector2(3.5, -2.0), 4.2, col)
+				draw_colored_polygon(PackedVector2Array([
+					c + Vector2(-7.5, -0.5),
+					c + Vector2(7.5, -0.5),
+					c + Vector2(0.0, 8.2),
+				]), col)
+			"bolt":
+				draw_colored_polygon(PackedVector2Array([
+					c + Vector2(1.5, -8.5),
+					c + Vector2(-5.2, 1.0),
+					c + Vector2(-0.5, 1.0),
+					c + Vector2(-2.0, 8.5),
+					c + Vector2(5.2, -1.0),
+					c + Vector2(0.5, -1.0),
+				]), col)
+			"rifle":
+				draw_line(c + Vector2(-11, 6), c + Vector2(10, -7), col, 3.0, true)
+				draw_line(c + Vector2(2, -1.8), c + Vector2(12, -8.2), col, 1.8, true)
+				draw_line(c + Vector2(-12, 6.5), c + Vector2(-7.5, 8.5), col, 3.5, true)
+				draw_line(c + Vector2(-2, -1), c + Vector2(2.5, -4), col, 2.0, true)
+			"fuel":
+				draw_rect(Rect2(c.x - 5.5, c.y - 6.5, 8.5, 13.0), col, false, 1.8)
+				draw_rect(Rect2(c.x - 3.5, c.y - 4.5, 4.5, 4.0), col, true)
+				draw_line(Vector2(c.x + 3.5, c.y - 3.5), Vector2(c.x + 6.5, c.y + 4.5), col, 1.8, true)
+			"wrench":
+				draw_line(c + Vector2(-5.5, 5.5), c + Vector2(3.5, -3.5), col, 2.4, true)
+				draw_arc(c + Vector2(5.0, -5.0), 3.4, 0.3, PI * 1.65, 14, col, 2.0, true)
+			"road":
+				draw_line(c + Vector2(-6.5, 6.5), c + Vector2(-2.5, -6.5), col, 2.0, true)
+				draw_line(c + Vector2(6.5, 6.5), c + Vector2(2.5, -6.5), col, 2.0, true)
+				draw_line(c + Vector2(0.0, 5.5), c + Vector2(0.0, 2.2), col, 1.8, true)
+				draw_line(c + Vector2(0.0, -1.2), c + Vector2(0.0, -4.5), col, 1.8, true)
+
+
+class _SegmentedBar extends Control:
+	var value := 0.0
+	var max_value := 140.0
+	var segments := 10
+
+	func _draw() -> void:
+		var gap := 4.0
+		var w := (size.x - gap * float(segments - 1)) / float(segments)
+		if w <= 1.0:
+			return
+		var ratio := clampf(value / maxf(max_value, 1.0), 0.0, 1.0)
+		var filled := roundi(ratio * float(segments))
+		for i in segments:
+			var r := Rect2(float(i) * (w + gap), 0.0, w, size.y)
+			var col := Color(0.13, 0.18, 0.18, 0.95)
+			if i < filled:
+				col = Color(0.92, 0.56, 0.24) if i >= segments - 2 else Color(0.90, 0.72, 0.30)
+			draw_rect(r, col, true)
+
+
+class _CompassBadge extends Control:
+	func _draw() -> void:
+		var r := Rect2(Vector2(2, 2), size - Vector2(4, 4))
+		draw_rect(r, Color(0.84, 0.68, 0.36), true)
+		draw_rect(r, Color(0.16, 0.13, 0.09), false, 2.0)
+		var font := ThemeDB.fallback_font
+		draw_string(font, Vector2(size.x * 0.5 - 5.0, size.y * 0.5 + 5.0), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.10, 0.08, 0.06))

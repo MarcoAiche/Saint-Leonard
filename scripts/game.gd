@@ -619,6 +619,7 @@ func _start_game() -> void:
 	if hud.minimap.world == null:
 		hud.minimap.setup(world)
 		hud.big_map.setup(world, true)
+		hud.pause_menu.setup(world, landmarks)
 		hud.big_map.clicked.connect(func(p): set_waypoint(p))
 		hud.big_map.teleport_requested.connect(func(p): dev_teleport_to(p))
 		hud.dev_action.connect(func(kind): _on_dev_map_action(kind))
@@ -628,6 +629,7 @@ func _start_game() -> void:
 			GameState.save_game()
 			hud.toast("Gespeichert: %s" % GameState.slot_title, 2.0))
 		hud.menu_requested.connect(_return_to_menu)
+		hud.shortcut_requested.connect(_on_pause_shortcut)
 		Net.disconnected.connect(func(reason):
 			if not started or DebugTools.active:
 				return
@@ -912,6 +914,19 @@ func _vehicle_input(event: InputEvent) -> void:
 		hud.toast(veh.next_station())
 	elif event.is_action_pressed("winch"):
 		hud.toast(veh.toggle_winch(), 3.0)
+
+
+func _on_pause_shortcut(kind: String) -> void:
+	set_paused(false)
+	match kind:
+		"map":
+			hud.toggle_map()
+			if not DebugTools.active:
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if hud.map_open() else Input.MOUSE_MODE_CAPTURED
+		"inventory":
+			Menus.inventory(self)
+		"phone":
+			Phone.open(self)
 
 
 func set_paused(on: bool) -> void:

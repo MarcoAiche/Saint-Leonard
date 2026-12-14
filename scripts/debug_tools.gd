@@ -32,6 +32,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	if not active:
 		return
 	for i in 5:
@@ -154,6 +155,8 @@ func _ready() -> void:
 			Phone.open(game, "jobs")
 		elif m == "map":
 			game.hud.toggle_map()
+		elif m == "pause":
+			game.set_paused(true)
 		elif m == "slots":
 			game.casino.open_slots()
 		elif m == "roulette":

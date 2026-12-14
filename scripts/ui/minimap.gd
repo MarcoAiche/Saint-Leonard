@@ -260,4 +260,5 @@ func _draw() -> void:
 	draw_colored_polygon(pts, Color(1, 0.95, 0.3))
 	pts.append(tip)
 	draw_polyline(pts, Color(0.12, 0.1, 0.1), 2.0)
-	draw_string(font, Vector2(s.x * 0.5 - 6, 20), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.12, 0.1, 0.1))
+	if full:
+		draw_string(font, Vector2(s.x * 0.5 - 6, 20), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.12, 0.1, 0.1))
