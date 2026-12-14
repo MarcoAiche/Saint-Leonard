@@ -108,17 +108,73 @@ static func shop(game: Node, id: String) -> void:
 		for item in Items.stock(id):
 			var it := Items.info(item)
 			var have := GameState.count(item)
-			var badge := "  [NEW]" if id == "gun" and have == 0 else ""
-			var label := "%s%s  ($%d)" % [it.name, badge, it.price]
+			var unit_price: int = int(it.get("price", 0))
+			var label := "%s  ($%d)" % [it.name, unit_price]
 			if have > 0:
 				label += "   hast: %d" % have
-			row(body, label, "Kaufen", func():
-				var err := GameState.buy(item)
-				if err.is_empty():
-					game.on_bought(item, id)
-				else:
-					hud.toast(err)
-				reopen.call(), GameState.can_pay(it.price))
+			var stackable: bool = str(it.get("kind", "")) != "weapon" and not (item in ["scope8", "binoculars", "flashlight", "knife"])
+			if not stackable:
+				row(body, label, "Kaufen", func():
+					var err := GameState.buy(item)
+					if err.is_empty():
+						game.on_bought(item, id)
+					else:
+						hud.toast(err)
+					reopen.call(), GameState.can_pay(unit_price))
+			else:
+				var max_q := mini(99, maxi(1, int(GameState.money / maxi(1, unit_price))))
+				var qty := [1]
+				var h := HBoxContainer.new()
+				body.add_child(h)
+				var lbl := Label.new()
+				lbl.text = label
+				lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				h.add_child(lbl)
+				var minus_btn := Button.new()
+				minus_btn.text = "-"
+				minus_btn.custom_minimum_size.x = 34
+				h.add_child(minus_btn)
+				var qty_lbl := Label.new()
+				qty_lbl.text = "1"
+				qty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				qty_lbl.custom_minimum_size.x = 32
+				h.add_child(qty_lbl)
+				var plus_btn := Button.new()
+				plus_btn.text = "+"
+				plus_btn.custom_minimum_size.x = 34
+				h.add_child(plus_btn)
+				var buy_btn := Button.new()
+				buy_btn.custom_minimum_size.x = 175
+				var update_buy_ui := func():
+					qty_lbl.text = str(qty[0])
+					var cost: int = qty[0] * unit_price
+					buy_btn.text = "Kaufen (%dx = $%d)" % [qty[0], cost]
+					buy_btn.disabled = not GameState.can_pay(cost)
+				minus_btn.pressed.connect(func():
+					Sfx.play_2d(body, Sfx.click(), -8.0)
+					qty[0] = maxi(1, qty[0] - 1)
+					update_buy_ui.call())
+				plus_btn.pressed.connect(func():
+					Sfx.play_2d(body, Sfx.click(), -8.0)
+					qty[0] = mini(max_q, qty[0] + 1)
+					update_buy_ui.call())
+				buy_btn.pressed.connect(func():
+					Sfx.play_2d(body, Sfx.click(), -6.0)
+					var bought_n := 0
+					for _i in qty[0]:
+						var err := GameState.buy(item)
+						if err.is_empty():
+							game.on_bought(item, id)
+							bought_n += 1
+						else:
+							hud.toast(err)
+							break
+					if bought_n > 1:
+						hud.toast("%dx %s gekauft" % [bought_n, it.name], 2.0)
+					reopen.call())
+				update_buy_ui.call()
+				h.add_child(buy_btn)
 	var buys := Items.buys(id)
 	var any := false
 	for b in buys:
@@ -250,9 +306,63 @@ static func _inv_action(game: Node, view: InventoryView, id: String, what: Strin
 				game._select_slot(id, Items.display(id))
 			view.queue_redraw()
 		"drop":
-			GameState.take(id)
-			hud.toast("%s weggeworfen" % Items.display(id))
-			inventory(game)
+			var total_cnt := GameState.count(id)
+			if total_cnt <= 1:
+				GameState.take(id, 1)
+				hud.toast("%s weggeworfen" % Items.display(id))
+				inventory(game)
+			else:
+				_drop_qty_dialog(game, id, total_cnt)
+
+
+static func _drop_qty_dialog(game: Node, id: String, total_cnt: int) -> void:
+	var hud: Hud = game.hud
+	var body := window(hud, "%s wegwerfen" % Items.display(id), 460)
+	text(body, "Vorhanden im Rucksack: %d Stk." % total_cnt, 16)
+	var qty := [1]
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	body.add_child(h)
+	var minus_btn := Button.new()
+	minus_btn.text = "-"
+	minus_btn.custom_minimum_size = Vector2(44, 38)
+	h.add_child(minus_btn)
+	var qty_lbl := Label.new()
+	qty_lbl.text = "1"
+	qty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	qty_lbl.custom_minimum_size.x = 46
+	qty_lbl.add_theme_font_size_override("font_size", 18)
+	h.add_child(qty_lbl)
+	var plus_btn := Button.new()
+	plus_btn.text = "+"
+	plus_btn.custom_minimum_size = Vector2(44, 38)
+	h.add_child(plus_btn)
+	var drop_btn := Button.new()
+	drop_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(drop_btn)
+	var update_ui := func():
+		qty_lbl.text = str(qty[0])
+		drop_btn.text = "Wegwerfen (%dx)" % qty[0]
+	minus_btn.pressed.connect(func():
+		Sfx.play_2d(body, Sfx.click(), -8.0)
+		qty[0] = maxi(1, qty[0] - 1)
+		update_ui.call())
+	plus_btn.pressed.connect(func():
+		Sfx.play_2d(body, Sfx.click(), -8.0)
+		qty[0] = mini(total_cnt, qty[0] + 1)
+		update_ui.call())
+	drop_btn.pressed.connect(func():
+		Sfx.play_2d(body, Sfx.click(), -6.0)
+		var q: int = qty[0]
+		if GameState.take(id, q):
+			hud.toast("%dx %s weggeworfen" % [q, Items.display(id)])
+		inventory(game))
+	update_ui.call()
+	row(body, "Gesamten Stapel wegwerfen", "Alle (%d)" % total_cnt, func():
+		if GameState.take(id, total_cnt):
+			hud.toast("%dx %s weggeworfen" % [total_cnt, Items.display(id)])
+		inventory(game))
+	row(body, "Zurück zum Rucksack", "Abbrechen", func(): inventory(game))
 
 
 # ------------------------------------------------------------------ Brennkessel

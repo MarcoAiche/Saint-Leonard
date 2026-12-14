@@ -27,6 +27,9 @@
 [ext_resource type="PackedScene" uid="uid://cysgu2m36g68h" path="res://assets/packs/nature_megakit/DeadTree_1.gltf" id="25_tel4y"]
 [ext_resource type="PackedScene" uid="uid://bcsvddh3s7eys" path="res://assets/packs/nature_megakit/DeadTree_5.gltf" id="26_qkpxi"]
 [ext_resource type="PackedScene" path="res://scenes/props/popcorn_sutton_picture.tscn" id="27_vxglm"]
+[ext_resource type="PackedScene" path="res://scenes/props/custom_poster.tscn" id="28_yq6so"]
+[ext_resource type="Texture2D" uid="uid://8agaqreahata" path="res://assets/textures/posters/IMG_0944.JPG" id="29_fv21b"]
+[ext_resource type="Texture2D" uid="uid://dfadxh4qtlkqy" path="res://assets/textures/posters/IMG_0945.jpeg" id="30_fv21b"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.231373, 0.556863, 0.952941, 1)
@@ -231,6 +234,14 @@ transform = Transform3D(0.707107, 0, 0.707107, 0, 1, 0, -0.707107, 0, 0.707107, 
 
 [node name="PopcornSuttonPicture" parent="." unique_id=1792950222 instance=ExtResource("27_vxglm")]
 transform = Transform3D(-2.2358198, 0, -0.1071125, -0.0011606326, 1.8891321, 0.03603666, 0.0878164, 0.024967872, -2.726625, 289.23697, 105.97362, 1553.5427)
+
+[node name="CustomPoster" parent="." unique_id=835711525 instance=ExtResource("28_yq6so")]
+transform = Transform3D(-0.068878055, -0.0054041916, 0.8377534, 0.0047999197, 1.6243829, 0.0028828913, -1.740802, 0.0046927426, -0.03313933, -12.698467, 58.884296, 92.854004)
+image = ExtResource("29_fv21b")
+
+[node name="CustomPoster3" parent="." unique_id=304844337 instance=ExtResource("28_yq6so")]
+transform = Transform3D(-0.33190557, 0, 0.9433127, 0, 1, 0, -0.9433127, 0, -0.33190557, 3077.5347, 117.762695, 1010.2484)
+image = ExtResource("30_fv21b")
 
 [editable path="WorldOverlays/MapMarkers"]
 [editable path="WorldOverlays/StLeonhardProps"]

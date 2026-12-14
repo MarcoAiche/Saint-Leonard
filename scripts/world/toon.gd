@@ -1,3 +1,4 @@
+@tool
 class_name Toon
 extends RefCounted
 ## Materialien für den Look (Mischung aus Cartoon und semi-realistisch): weiches Licht, keine Glanzlichter,

@@ -180,12 +180,14 @@ func _open_popup(id: String, at: Vector2) -> void:
 		"food": _popup.add_item("Essen", 0)
 		"placeable", "furniture": _popup.add_item("Aufstellen", 1)
 		"outfit": _popup.add_item("Anziehen", 2)
+	if id == "crate":
+		_popup.add_item("Aufstellen", 1)
 	if id == "jerrycan":
 		_popup.add_item("Pickup betanken", 3)
 	if id in ["sniper", "pistol", "assault_rifle"]:
 		_popup.add_item("In die Hand nehmen", 4)
 	if not id in ["bolt_action", "sniper", "knife"]:
-		_popup.add_item("Eins wegwerfen", 9)
+		_popup.add_item("Wegwerfen..." if GameState.count(id) > 1 else "Wegwerfen", 9)
 	_popup.position = Vector2i(at)
 	_popup.popup()
 
@@ -207,6 +209,8 @@ func _tooltip(id: String) -> String:
 		"smoke": lines.append("90 s ruhige Hand, Husten verscheucht Wild")
 		"placeable", "furniture": lines.append("Rechtsklick: Aufstellen")
 		"outfit": lines.append("Rechtsklick: Anziehen")
+	if id == "crate":
+		lines.append("Rechtsklick: Aufstellen & Bier trinken")
 	if it.get("illegal", false):
 		lines.append("Illegal! Die Polizei beschlagnahmt das.")
 	var sells: Dictionary = it.get("sell", {})

@@ -7,6 +7,8 @@ extends Node3D
 const BUTCHER_TRUCK_PATH := "res://assets/shops/Sushi Truck by Quaternius - OgrROxABGT.glb"
 const GUN_TRUCK_PATH := "res://assets/shops/M939 Truck by J-Toastie - y8lBpvMlim.glb"
 const GAS_STATION_PATH := "res://assets/shops/Gas Station by Alex Safayan - 7rUkCX-AIR2.glb"
+const POLICE_STATION_PATH := "res://assets/models/buildings/police_station.glb"
+const SUPERMARKT_PATH := "res://assets/models/buildings/supermarkt.glb"
 const GAS_STATION_SCALE := 6.2758265
 const GAS_ASPHALT_Y := 3.8704
 const SHOP_SIGNS := {
@@ -139,10 +141,56 @@ func _build_garage(vis: Node3D) -> void:
 
 
 func _build_city_shop(vis: Node3D, id: String) -> void:
+	var sign_info: Array = SHOP_SIGNS.get(id, ["SHOP", Color(0.4, 0.4, 0.4)])
+	if id == "police" and _build_glb_shop(vis, POLICE_STATION_PATH, 16.0, 10.5, -PI * 0.5, sign_info, false):
+		return
+	if id == "super" and _build_glb_shop(vis, SUPERMARKT_PATH, 24.0, 12.0, -PI * 0.5, sign_info, true, true):
+		return
 	if build_hall:
 		_box(vis, Vector3(18, 6, 14), Vector3(0, 2.8, 0), Color(0.85, 0.85, 0.82), true)
-	var sign_info: Array = SHOP_SIGNS.get(id, ["SHOP", Color(0.4, 0.4, 0.4)])
 	_sign(vis, sign_info[0], sign_info[1], Vector3(0, 6.9, 9.4), 0.0, 8.0)
+
+
+func _build_glb_shop(vis: Node3D, glb_path: String, target_w: float, max_h: float, rot_y: float, sign_info: Array, add_sign: bool, with_apron := false) -> bool:
+	if not build_hall:
+		if add_sign:
+			_sign(vis, sign_info[0], sign_info[1], Vector3(0, 6.9, 9.4), 0.0, 8.0)
+		return true
+	if not ResourceLoader.exists(glb_path):
+		return false
+	var sc := ResourceLoader.load(glb_path) as PackedScene
+	if sc == null:
+		return false
+	var inst := sc.instantiate() as Node3D
+	if inst == null:
+		return false
+	var pivot := Node3D.new()
+	inst.rotation.y = rot_y
+	pivot.add_child(inst)
+	var aabb := AssetLoader._compute_visual_aabb(pivot)
+	if not aabb.has_volume() or aabb.size.y <= 0.001:
+		pivot.queue_free()
+		return false
+	var horiz_w := maxf(aabb.size.x, aabb.size.z)
+	var s := minf(target_w / maxf(horiz_w, 0.01), max_h / maxf(aabb.size.y, 0.01))
+	var ground_lift := 0.16 if with_apron else 0.0
+	pivot.scale = Vector3.ONE * s
+	var c := aabb.get_center()
+	pivot.position = Vector3(-c.x * s, ground_lift - aabb.position.y * s, -c.z * s)
+	AssetLoader.optimize_prop(pivot, 420.0, false)
+	vis.add_child(pivot)
+	var w_s := aabb.size.x * s
+	var h_s := aabb.size.y * s
+	var d_s := aabb.size.z * s
+	if with_apron:
+		_box(vis, Vector3(w_s + 14.0, 0.22, d_s + 16.0), Vector3(0.0, 0.05, 1.0), Color(0.26, 0.27, 0.29), true)
+		_box(vis, Vector3(w_s + 14.2, 2.0, d_s + 16.2), Vector3(0.0, -1.02, 1.0), Color(0.32, 0.31, 0.30), true)
+	else:
+		_foundation_skirt(vis, w_s + 0.6, d_s + 0.6, Color(0.45, 0.45, 0.44))
+	_add_solid_box(vis, Vector3(w_s, h_s, d_s), Vector3(0.0, ground_lift + h_s * 0.5, 0.0))
+	if add_sign:
+		_sign(vis, sign_info[0], sign_info[1], Vector3(0.0, ground_lift + h_s + 0.85, d_s * 0.5 + 0.3), 0.0, clampf(w_s * 0.45, 6.0, 9.0))
+	return true
 
 
 func _add_solid_box(parent: Node3D, size: Vector3, pos: Vector3) -> void:

@@ -1771,6 +1771,74 @@ func use_item(id: String) -> void:
 		get_tree().create_timer(2.0).timeout.connect(func(): player.hand.action = "")
 
 
+func _open_beer_crate(n: Node3D, entry: Dictionary) -> void:
+	var beers: int = int(entry.data.get("beers", 0))
+	var opts: Array = []
+	if beers > 0:
+		opts.append(["Bier direkt trinken (%d/12)" % beers, func():
+			hud.close_dialog()
+			var cur := int(entry.data.get("beers", 0))
+			if cur <= 0:
+				return
+			var do_drink := func():
+				var msg := GameState.drink("beer")
+				if not msg.is_empty():
+					hud.toast(msg, 2.5)
+				if randf() < 0.45:
+					get_tree().create_timer(1.4).timeout.connect(func():
+						Sfx.play_3d(player, Sfx.burp(), 2.0, randf_range(0.85, 1.1))
+						GameState.make_noise(player.global_position, 35.0, "burp")
+						Net.fx("burp", player.global_position)
+						hud.toast("*Rülps*", 1.2))
+				if GameState.promille() >= 3.0 and player.passed_out <= 0.0:
+					_pass_out("Zu viel Alkohol! Du bist umgekippt.")
+			var started := false
+			if seat == "" and rig.first_person and player and player.hand:
+				started = player.hand.play_action("drink", do_drink)
+			else:
+				do_drink.call()
+				started = true
+			if not started:
+				hud.toast("Gerade beschäftigt", 1.0)
+				return
+			cur -= 1
+			entry.data["beers"] = cur
+			if cur <= 0:
+				interactions.remove_node(n)
+				Net.request_remove(int(entry.uid))
+				hud.toast("Letztes Bier aus der Kiste genommen!", 2.2)
+			else:
+				placed_changed(entry)])
+		opts.append(["1 Bier einstecken", func():
+			var cur := int(entry.data.get("beers", 0))
+			if cur > 0:
+				cur -= 1
+				entry.data["beers"] = cur
+				GameState.give("beer", 1)
+				hud.toast("+1 Bier aus der Kiste", 1.8)
+				if cur <= 0:
+					interactions.remove_node(n)
+					Net.request_remove(int(entry.uid))
+				else:
+					placed_changed(entry)
+			hud.close_dialog()])
+	opts.append(["Kiste wieder einpacken", func():
+		var cur := int(entry.data.get("beers", 0))
+		if cur >= 12:
+			interactions.remove_node(n)
+			pick_up_placed(entry)
+			hud.toast("Festkiste (Bier) eingepackt", 2.0)
+		else:
+			if cur > 0:
+				GameState.give("beer", cur)
+			interactions.remove_node(n)
+			Net.request_remove(int(entry.uid))
+			hud.toast("Restliche %d Bier eingepackt" % cur, 2.0)
+		hud.close_dialog()])
+	opts.append(["Schließen", func(): hud.close_dialog()])
+	hud.show_dialog("Festkiste (Bier)", "Flaschen übrig: %d / 12" % beers, opts)
+
+
 func _start_death_screen() -> void:
 	if _dead:
 		return
@@ -2023,15 +2091,46 @@ func _spawn_placed(e: Dictionary) -> Node3D:
 		"campfire":
 			var fire := _fire_fx()
 			n.add_child(fire)
-			interactions.add(Vector3.ZERO, 2.5, func(): return "Wildfleisch grillen (%d roh)" % GameState.count("meat"), func():
-				if GameState.take("meat"):
-					GameState.give("meat_cooked")
-					hud.toast("Fleisch gegrillt")
-				else:
-					hud.toast("Kein rohes Wildfleisch"), null, n)
+			interactions.add(Vector3.ZERO, 2.5, "Feuerstelle", func():
+				var meat_cnt := GameState.count("meat")
+				var opts: Array = []
+				if meat_cnt >= 1:
+					opts.append(["Wildfleisch grillen (1x)", func():
+						if GameState.take("meat", 1):
+							GameState.give("meat_cooked", 1)
+							hud.toast("Wildfleisch gegrillt")
+						hud.close_dialog()])
+				if meat_cnt > 1:
+					opts.append(["Alles grillen (%dx)" % meat_cnt, func():
+						if GameState.take("meat", meat_cnt):
+							GameState.give("meat_cooked", meat_cnt)
+							hud.toast("%dx Wildfleisch gegrillt" % meat_cnt)
+						hud.close_dialog()])
+				opts.append(["Feuerstelle löschen & abbauen", func():
+					interactions.remove_node(n)
+					Net.request_remove(int(entry.uid))
+					hud.toast("Feuerstelle gelöscht & abgebaut")
+					hud.close_dialog()])
+				opts.append(["Schließen", func(): hud.close_dialog()])
+				hud.show_dialog("Feuerstelle", "Rohes Wildfleisch: %d Stk.\nHinweis: Eine gelöschte Feuerstelle wird verbraucht." % meat_cnt, opts)
+			, null, n)
 		"cannon":
 			n.rotation.x = float(e.get("data", {}).get("pitch", 0.0))
 			interactions.add(Vector3(0, 0.6, 0.0), 3.2, func() -> String: return "Kanone verlassen" if _aiming_cannon == n else "Kanone bedienen", func(): _toggle_cannon_aim(n, entry), null, n)
+		"crate":
+			if not entry.has("data") or not (entry.data is Dictionary):
+				entry.data = {}
+			if not entry.data.has("beers"):
+				entry.data["beers"] = 12
+			var csb := StaticBody3D.new()
+			var ccs := CollisionShape3D.new()
+			var cbs := BoxShape3D.new()
+			cbs.size = Vector3(0.8, 0.55, 0.6)
+			ccs.shape = cbs
+			ccs.position = Vector3(0.0, 0.275, 0.0)
+			csb.add_child(ccs)
+			n.add_child(csb)
+			interactions.add(Vector3(0, 0.4, 0), 2.4, func() -> String: return "Festkiste Bier (%d/12)" % int(entry.data.get("beers", 0)), func(): _open_beer_crate(n, entry), null, n)
 		"frame", "frame_big":
 			_show_photo(n, e)
 	if Items.info(e.type).kind == "furniture" and e.owner == GameState.player_name:

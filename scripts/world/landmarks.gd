@@ -542,7 +542,7 @@ func _build_props() -> void:
 			outfit = {uniform = true, hat = "police", gender = "male"}
 		var npc_name: String = {"bauhaus": "Bauhaus-Verkäufer", "super": "Kassiererin", "gun": "Büchsenmacher", "butcher": "Fleischer Franz", "police": "Polizeiinspektion"}[id]
 		if sn != null:
-			var door_local := Vector3(2.0, 0.0, 3.35) if id == "butcher" else (Vector3(0.0, 0.0, 2.5) if id == "gun" else Vector3(0, 0, 10.5))
+			var door_local := Vector3(2.0, 0.0, 3.35) if id == "butcher" else (Vector3(0.0, 0.0, 2.5) if id == "gun" else (Vector3(0, 0, 12.2) if id == "super" else Vector3(0, 0, 10.5)))
 			if id == "police":
 				_npc_local(sn, npc_name, door_local + Vector3(-0.85, 0.0, 0.0), 0.0, outfit)
 				_npc_local(sn, "Polizistin", door_local + Vector3(0.85, 0.0, 0.0), 0.0, {uniform = true, hat = "police", gender = "female"})
@@ -554,7 +554,8 @@ func _build_props() -> void:
 				I.add(door_local, 14.0, "Wild von der Ladefläche verkaufen", func(): game.sell_truck_cargo(), func(): game.truck_has_game_near(sn.global_transform * door_local, 14.0), sn)
 				_register_existing_butcher_dropzone(sn)
 			if id == "super":
-				_slot_machine_local(sn, Vector3(2.2, 0, 10.5))
+				_slot_machine_local(sn, Vector3(2.8, 0, 12.2))
+				world.clear_crops_in_rect(sn.global_transform * Vector3(0.0, 0.0, 1.0), sn.global_rotation.y, 21.5, 20.0)
 		else:
 			var door: Vector3 = s.door
 			var dir := Vector2(sin(s.yaw), cos(s.yaw))
@@ -622,7 +623,7 @@ func _build_props() -> void:
 		pl.node = pnode
 		game.refresh_plot(pl)
 
-	# Polizeikontrolle (echte umfahrbare Leitkegel, schlafen bis Aufprall)
+	# Polizeikontrolle (echte umfahrbare Leitkegel + Absperrschranken, schlafen bis Aufprall)
 	if not checkpoint.is_empty():
 		var cnode := Node3D.new()
 		cnode.name = "Kontrolle"
@@ -630,9 +631,29 @@ func _build_props() -> void:
 		var cp: Vector3 = checkpoint.pos
 		var cd: Vector2 = checkpoint.dir
 		var cside := Vector2(-cd.y, cd.x)
+		var road_yaw := atan2(cd.x, cd.y)
 		for k in range(-3, 4):
 			var q: Vector2 = Vector2(cp.x, cp.z) + cd * k * 3.0 + cside * 0.0
 			cnode.add_child(PhysicsProp.make_cone(world, v3(q, 0.0)))
+		if ResourceLoader.exists("res://assets/models/props/police_barrier.glb"):
+			for s in [-1.0, 1.0]:
+				var bp2: Vector2 = Vector2(cp.x, cp.z) + cside * (4.2 * s)
+				var bp := v3(bp2, 0.0)
+				var bar := AssetLoader.load_model("res://assets/models/props/police_barrier.glb", 1.08, func() -> Node3D: return Node3D.new())
+				AssetLoader.optimize_prop(bar, 130.0, false)
+				bar.position = bp
+				bar.rotation.y = road_yaw
+				cnode.add_child(bar)
+				var bsb := StaticBody3D.new()
+				bsb.collision_layer = 1
+				bsb.position = bp + Vector3(0.0, 0.54, 0.0)
+				bsb.rotation.y = road_yaw
+				var bcs := CollisionShape3D.new()
+				var bbs := BoxShape3D.new()
+				bbs.size = Vector3(2.05, 1.08, 0.95)
+				bcs.shape = bbs
+				bsb.add_child(bcs)
+				cnode.add_child(bsb)
 		checkpoint.node = cnode
 
 	# Schlafende Physik-Requisiten (Kisten & Fässer) rund um Werkstatt & Hub (0 FPS im Ruhezustand)
@@ -696,6 +717,11 @@ func _setup_gas_station_node(I: Interactions, gas_sn: Node3D, is_primary: bool) 
 func _slot_machine_local(parent: Node3D, local_pos: Vector3) -> void:
 	var n := Node3D.new()
 	n.position = local_pos
+	if world != null:
+		var wp := parent.global_transform * local_pos
+		n.position.y = maxf(world.height_at(wp.x, wp.z) - parent.global_position.y, 0.16)
+	else:
+		n.position.y = maxf(local_pos.y, 0.16)
 	parent.add_child(n)
 	var visual := AssetLoader.load_model("res://assets/models/landmarks/lucky_buck_slot.fbx", 1.8, func() -> Node3D:
 		var fb := Node3D.new()
@@ -1142,25 +1168,67 @@ func _build_dealer_props(I: Interactions) -> void:
 	var dy: float = float(dealer.yaw)
 	var fwd := Vector3(sin(dy), 0, cos(dy))
 	var rgt := Vector3(fwd.z, 0, -fwd.x)
-	var base_y := world.height_at(dp.x, dp.z) - 0.2
+	var base_y := world.height_at(dp.x, dp.z)
 	var c := Vector3(dp.x, base_y, dp.z)
-	# Modernes Autohaus-Gebäude (Halle mit Glasfront & Blau-Gold-Blende)
-	_box(dnode, Vector3(18.0, 0.3, 14.0), c + Vector3(0, 0.15, 0), Color(0.32, 0.34, 0.38), true, dy)
-	_box(dnode, Vector3(16.0, 5.2, 8.0), c - fwd * 2.5 + Vector3(0, 2.7, 0), Color(0.92, 0.93, 0.95), true, dy)
-	_box(dnode, Vector3(14.8, 3.6, 0.2), c + fwd * 1.55 + Vector3(0, 2.2, 0), Color(0.45, 0.68, 0.85), false, dy)
-	_box(dnode, Vector3(16.6, 0.6, 8.8), c - fwd * 2.5 + Vector3(0, 5.5, 0), Color(0.12, 0.26, 0.58), false, dy)
-	_box(dnode, Vector3(16.8, 0.22, 9.0), c - fwd * 2.5 + Vector3(0, 5.9, 0), Color(0.95, 0.75, 0.18), false, dy)
-	_sign(dnode, "AUTOHAUS VILLACH", Color(0.12, 0.30, 0.68), c + fwd * 2.2 + Vector3(0, 6.2, 0), dy, 10.5)
-	var npc_pos := Vector3(dealer.door.x, world.height_at(dealer.door.x, dealer.door.z), dealer.door.z)
+	# Großer Asphalt-/Schotterplatz rund um das Autohaus (>= 6 m auf jeder Seite, ohne Pflanzen)
+	_box(dnode, Vector3(42.0, 0.24, 40.0), c - fwd * 1.0 + Vector3(0, 0.13, 0), Color(0.28, 0.29, 0.31), true, dy)
+	_box(dnode, Vector3(42.4, 2.2, 40.4), c - fwd * 1.0 + Vector3(0, -1.08, 0), Color(0.34, 0.33, 0.31), true, dy)
+	world.clear_crops_in_rect(c - fwd * 1.0, dy, 23.5, 22.5)
+	var pad_top := base_y + 0.25
+	var bpos := Vector3(dp.x, pad_top, dp.z) - fwd * 6.8
+	var autohaus_built := false
+	if ResourceLoader.exists("res://assets/models/buildings/autohaus.glb"):
+		var ah_sc := ResourceLoader.load("res://assets/models/buildings/autohaus.glb") as PackedScene
+		if ah_sc != null:
+			var ah_inst := ah_sc.instantiate() as Node3D
+			if ah_inst != null:
+				var ah_piv := Node3D.new()
+				ah_inst.rotation.y = PI
+				ah_piv.add_child(ah_inst)
+				var aabb := AssetLoader._compute_visual_aabb(ah_piv)
+				if aabb.has_volume() and aabb.size.x > 0.01:
+					var sc_ah := minf(26.0 / aabb.size.x, 8.5 / maxf(aabb.size.y, 0.01))
+					ah_piv.scale = Vector3.ONE * sc_ah
+					var ctr := aabb.get_center()
+					ah_piv.position = Vector3(-ctr.x * sc_ah, -aabb.position.y * sc_ah - 0.52, -ctr.z * sc_ah)
+					var holder := Node3D.new()
+					holder.position = bpos
+					holder.rotation.y = dy
+					holder.add_child(ah_piv)
+					AssetLoader.optimize_prop(ah_piv, 420.0, false)
+					dnode.add_child(holder)
+					var w_ah := aabb.size.x * sc_ah
+					var h_ah := aabb.size.y * sc_ah
+					var d_ah := aabb.size.z * sc_ah
+					var sb_ah := StaticBody3D.new()
+					sb_ah.collision_layer = 1
+					sb_ah.position = bpos + Vector3(0.0, h_ah * 0.5, 0.0)
+					sb_ah.rotation.y = dy
+					var cs_ah := CollisionShape3D.new()
+					var bs_ah := BoxShape3D.new()
+					bs_ah.size = Vector3(w_ah, h_ah, d_ah)
+					cs_ah.shape = bs_ah
+					sb_ah.add_child(cs_ah)
+					dnode.add_child(sb_ah)
+					_sign(dnode, "AUTOHAUS VILLACH", Color(0.12, 0.30, 0.68), bpos + fwd * (d_ah * 0.5 + 0.3) + Vector3(0, h_ah + 0.4, 0), dy, 10.5)
+					autohaus_built = true
+	if not autohaus_built:
+		_box(dnode, Vector3(16.0, 5.2, 8.0), c - fwd * 2.5 + Vector3(0, 2.7, 0), Color(0.92, 0.93, 0.95), true, dy)
+		_box(dnode, Vector3(14.8, 3.6, 0.2), c + fwd * 1.55 + Vector3(0, 2.2, 0), Color(0.45, 0.68, 0.85), false, dy)
+		_box(dnode, Vector3(16.6, 0.6, 8.8), c - fwd * 2.5 + Vector3(0, 5.5, 0), Color(0.12, 0.26, 0.58), false, dy)
+		_box(dnode, Vector3(16.8, 0.22, 9.0), c - fwd * 2.5 + Vector3(0, 5.9, 0), Color(0.95, 0.75, 0.18), false, dy)
+		_sign(dnode, "AUTOHAUS VILLACH", Color(0.12, 0.30, 0.68), c + fwd * 2.2 + Vector3(0, 6.2, 0), dy, 10.5)
+	var rudi_p := c + fwd * 10.2
+	var npc_pos := Vector3(rudi_p.x, maxf(world.height_at(rudi_p.x, rudi_p.z), pad_top), rudi_p.z)
 	_npc(dnode, "Autohändler Rudi", npc_pos, dy, {shirt = Color(0.14, 0.36, 0.78), pants = Color(0.16, 0.18, 0.22), hat = "none"})
 	I.add(npc_pos, 3.8, "Autohaus Villach: Fahrzeuge kaufen & wechseln", func(): game.open_dealer())
-	# 4 Ausstellungsfahrzeuge direkt vor dem Autohaus
+	# 4 Ausstellungsfahrzeuge direkt vor dem Autohaus auf dem Asphaltplatz
 	var showcase_ids: Array[String] = ["lambo", "nissan_gtr", "camaro_zl1", "ford_pickup_armored"]
-	var offsets: Array[float] = [-6.5, -2.5, 2.5, 6.5]
+	var offsets: Array[float] = [-7.5, -2.5, 2.5, 7.5]
 	for i in showcase_ids.size():
 		var vid: String = showcase_ids[i]
-		var sp: Vector3 = c + fwd * 5.2 + rgt * offsets[i]
-		sp.y = world.height_at(sp.x, sp.z)
+		var sp: Vector3 = c + fwd * 6.4 + rgt * offsets[i]
+		sp.y = maxf(world.height_at(sp.x, sp.z), pad_top)
 		var m := VehicleCatalog.make_showcase_model(vid, 1, true)
 		m.position = sp
 		m.rotation.y = dy + (0.35 if offsets[i] < 0.0 else -0.35)

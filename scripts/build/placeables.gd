@@ -1,3 +1,4 @@
+@tool
 class_name Placeables
 extends RefCounted
 ## Baut Dinge, die Spieler aufstellen: Brennkessel, Hochstand, Wildkamera, Feuerstelle und Möbel.
@@ -103,19 +104,28 @@ static func _tube_seg(parent: Node3D, a: Vector3, b: Vector3, r: float, segs: in
 
 
 static func _try_load_glb(type: String) -> Node3D:
-	var model_map := {
-		moonshine_keg = "moonshine_keg",
-		empty_keg = "moonshine_keg",
-		moonshine = "moonshine",
-		empty_bottle = "moonshine",
+	var direct_paths := {
+		bottling_table = "res://assets/models/props/bottling_table.glb",
+		campfire = "res://assets/models/props/Camp fire by Poly by Google - ceW6BDy5SAu.glb",
+		table = "res://assets/models/props/table_wood.glb",
 	}
-	var glb_name: String = str(model_map.get(type, type))
-	var glb_path := "res://assets/models/%s.glb" % glb_name
+	var glb_path := ""
+	if direct_paths.has(type):
+		glb_path = str(direct_paths[type])
+	else:
+		var model_map := {
+			moonshine_keg = "moonshine_keg",
+			empty_keg = "moonshine_keg",
+			moonshine = "moonshine",
+			empty_bottle = "moonshine",
+		}
+		var glb_name: String = str(model_map.get(type, type))
+		glb_path = "res://assets/models/%s.glb" % glb_name
 	if not ResourceLoader.exists(glb_path):
 		return null
 	var target_heights := {
-		still = 1.6, still_pot = 1.4, bottling_table = 1.0, campfire = 1.0,
-		cannon = 0.95,
+		still = 1.6, still_pot = 1.4, bottling_table = 1.35, campfire = 0.65,
+		table = 0.95, cannon = 0.95,
 		moonshine_keg = 0.48, empty_keg = 0.48, moonshine = 0.30, empty_bottle = 0.30,
 	}
 	var target_h: float = float(target_heights.get(type, 1.2))
@@ -124,9 +134,46 @@ static func _try_load_glb(type: String) -> Node3D:
 	if model_node == null or model_node.get_child_count() == 0:
 		root.free()
 		return null
+	if type in ["bottling_table", "table", "campfire"]:
+		AssetLoader.optimize_prop(model_node, 110.0, false)
 	root.add_child(model_node)
 	# AssetLoader.load_model richtet die Unterkante bereits auf y = 0 aus
-	if type in ["moonshine_keg", "empty_keg"]:
+	if type == "bottling_table":
+		var sb := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(1.4, 0.88, 1.2)
+		cs.shape = bs
+		cs.position = Vector3(0.0, 0.44, 0.0)
+		sb.add_child(cs)
+		root.add_child(sb)
+		if ResourceLoader.exists("res://assets/models/props/bottles.glb"):
+			var btl := AssetLoader.load_model("res://assets/models/props/bottles.glb", 0.28, func() -> Node3D: return Node3D.new(), false)
+			if btl != null:
+				AssetLoader.optimize_prop(btl, 80.0, false)
+				btl.position = Vector3(0.2, 0.85, 0.1)
+				root.add_child(btl)
+	elif type == "table":
+		model_node.rotation.y = PI * 0.5
+		var sb := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(2.2, 0.95, 1.45)
+		cs.shape = bs
+		cs.position = Vector3(0.0, 0.48, 0.0)
+		sb.add_child(cs)
+		root.add_child(sb)
+	elif type == "campfire":
+		var fl := OmniLight3D.new()
+		fl.position = Vector3(0.0, 0.6, 0.0)
+		fl.light_color = Color(0.95, 0.46, 0.14)
+		fl.light_energy = 1.9
+		fl.omni_range = 10.0
+		fl.distance_fade_enabled = true
+		fl.distance_fade_begin = 35.0
+		fl.distance_fade_length = 15.0
+		root.add_child(fl)
+	elif type in ["moonshine_keg", "empty_keg"]:
 		root.add_to_group("carryable_keg")
 		root.set_meta("kind", type)
 		var sb := StaticBody3D.new()

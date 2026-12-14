@@ -2761,6 +2761,35 @@ func _build_fields() -> void:
 	print("  Felder-Pflanzen: %d" % total_crops)
 
 
+## Entfernt Feldpflanzen (Mais/Weizen) & Gras innerhalb eines rechteckigen Bereichs (z. B. Asphaltplatz)
+func clear_crops_in_rect(center: Vector3, yaw: float, half_w: float, half_d: float) -> void:
+	if _content == null:
+		return
+	var inv_rot := Basis(Vector3.UP, -yaw)
+	var max_r := sqrt(half_w * half_w + half_d * half_d) + 320.0
+	for grp_name in ["Felder", "Foliage"]:
+		var grp := _content.get_node_or_null(grp_name)
+		if grp == null:
+			continue
+		for ch in grp.get_children():
+			if not (ch is MultiMeshInstance3D):
+				continue
+			var mmi := ch as MultiMeshInstance3D
+			var mm := mmi.multimesh
+			if mm == null:
+				continue
+			var mpos := mmi.position
+			if Vector2(mpos.x - center.x, mpos.z - center.z).length() > max_r:
+				continue
+			var n := mm.instance_count
+			for i in n:
+				var xf := mm.get_instance_transform(i)
+				var world_p := mpos + xf.origin
+				var rel := inv_rot * (world_p - center)
+				if absf(rel.x) <= half_w and absf(rel.z) <= half_d:
+					mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -5000.0, 0.0)))
+
+
 func _road_shader_material(is_dirt: bool) -> ShaderMaterial:
 	var sh := Shader.new()
 	if is_dirt:

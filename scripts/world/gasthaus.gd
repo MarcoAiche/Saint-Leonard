@@ -11,6 +11,13 @@ const OSM_ID := 282883314
 const WALL_H := 3.3  # Gaststube
 const UPPER_H := 2.8  # Obergeschoss (nur von außen)
 
+@export var bar_height: float = 2.75:
+	set(v):
+		bar_height = maxf(v, 0.5)
+		if is_inside_tree() and Engine.is_editor_hint():
+			_clear_generated()
+			_build()
+
 var game: Node
 var world: WorldBuilder
 @export var size := Vector2(13.6, 16.0)
@@ -192,16 +199,36 @@ func _furnish(hx: float, hz: float) -> void:
 	var wood := Placeables.WOOD
 	var dark := Placeables.DARK_WOOD
 	var I: Interactions = game.interactions if (not Engine.is_editor_hint() and game != null) else null
-	# Schank hinten links: Theke, Zapfhähne, Flaschenregal, Kellnerin
+	# Schank hinten links: gleiche 3D-Bar wie Feuerwehrhaus + Kellnerin
 	var bx := -hx + 3.2
-	var bz := -hz + 1.6
-	_box(Vector3(4.2, 1.15, 0.7), Vector3(bx, 0.7, bz + 0.5), wood, true)
-	_box(Vector3(4.4, 0.08, 0.9), Vector3(bx, 1.3, bz + 0.5), dark)
-	for k in 3:
-		Placeables.cyl(self, 0.04, 0.35, Vector3(bx - 0.6 + k * 0.6, 1.5, bz + 0.4), Color(0.8, 0.8, 0.82))
-	_box(Vector3(4.0, 1.8, 0.35), Vector3(bx, 2.0, -hz + 0.35), dark)
-	for k in 12:
-		Placeables.cyl(self, 0.05, 0.3, Vector3(bx - 1.7 + (k % 6) * 0.68, 1.65 + (k / 6) * 0.6, -hz + 0.4), Color.from_hsv(0.05 + k * 0.04, 0.55, 0.55))
+	var bz := -hz + 1.8
+	var bar_built := false
+	if ResourceLoader.exists("res://assets/models/props/firehall_bar.glb"):
+		var bar_m := AssetLoader.load_model("res://assets/models/props/firehall_bar.glb", bar_height, func() -> Node3D: return Node3D.new())
+		if bar_m != null and bar_m.get_child_count() > 0:
+			AssetLoader.optimize_prop(bar_m, 45.0, false)
+			var bb := AssetLoader._compute_visual_aabb(bar_m)
+			var bc := bb.get_center()
+			bar_m.rotation.y = PI
+			bar_m.position = Vector3(bx + bc.x, 0.15, bz + bc.z)
+			add_child(bar_m)
+			var bsb := StaticBody3D.new()
+			bsb.position = Vector3(bx, 0.72, bz + 0.5)
+			var bcs := CollisionShape3D.new()
+			var bbs := BoxShape3D.new()
+			bbs.size = Vector3(4.5, 1.15, 1.1)
+			bcs.shape = bbs
+			bsb.add_child(bcs)
+			add_child(bsb)
+			bar_built = true
+	if not bar_built:
+		_box(Vector3(4.2, 1.15, 0.7), Vector3(bx, 0.7, bz + 0.5), wood, true)
+		_box(Vector3(4.4, 0.08, 0.9), Vector3(bx, 1.3, bz + 0.5), dark)
+		for k in 3:
+			Placeables.cyl(self, 0.04, 0.35, Vector3(bx - 0.6 + k * 0.6, 1.5, bz + 0.4), Color(0.8, 0.8, 0.82))
+		_box(Vector3(4.0, 1.8, 0.35), Vector3(bx, 2.0, -hz + 0.35), dark)
+		for k in 12:
+			Placeables.cyl(self, 0.05, 0.3, Vector3(bx - 1.7 + (k % 6) * 0.68, 1.65 + (k / 6) * 0.6, -hz + 0.4), Color.from_hsv(0.05 + k * 0.04, 0.55, 0.55))
 	if I != null:
 		var gerti := Npc.new("Kellnerin Gerti", {shirt = Color(0.95, 0.95, 0.92), pants = Color(0.15, 0.35, 0.2), hat = "none"})
 		add_child(gerti)
@@ -255,19 +282,55 @@ func _furnish(hx: float, hz: float) -> void:
 	var stove := Placeables.model("stove")
 	stove.position = Vector3(hx - 1.5, 0.15, -hz + 0.9)
 	add_child(stove)
+	# Dartscheibe an der linken Innenwand
+	if ResourceLoader.exists("res://assets/models/props/dartboard.glb"):
+		var dart := AssetLoader.load_model("res://assets/models/props/dartboard.glb", 0.62, func() -> Node3D: return Node3D.new())
+		if dart != null and dart.get_child_count() > 0:
+			AssetLoader.optimize_prop(dart, 45.0, false)
+			dart.position = Vector3(-hx + 0.24, 1.45, 1.8)
+			add_child(dart)
 
 
 func _table_with_benches(p: Vector3) -> void:
 	var wood := Placeables.WOOD
-	_box(Vector3(1.8, 0.07, 0.9), p + Vector3(0, 0.78, 0), wood, true)
+	var tbl_built := false
+	if ResourceLoader.exists("res://assets/models/props/table_wood.glb"):
+		var tm := AssetLoader.load_model("res://assets/models/props/table_wood.glb", 0.95, func() -> Node3D: return Node3D.new())
+		if tm != null and tm.get_child_count() > 0:
+			AssetLoader.optimize_prop(tm, 45.0, false)
+			tm.position = p
+			tm.rotation.y = PI * 0.5
+			add_child(tm)
+			var tsb := StaticBody3D.new()
+			tsb.position = p + Vector3(0, 0.48, 0)
+			var tcs := CollisionShape3D.new()
+			var tbs := BoxShape3D.new()
+			tbs.size = Vector3(2.2, 0.95, 1.45)
+			tcs.shape = tbs
+			tsb.add_child(tcs)
+			add_child(tsb)
+			tbl_built = true
+	if not tbl_built:
+		_box(Vector3(1.8, 0.07, 0.9), p + Vector3(0, 0.78, 0), wood, true)
+		for s in [-1, 1]:
+			_box(Vector3(0.08, 0.75, 0.7), p + Vector3(0.75 * s, 0.38, 0), Placeables.DARK_WOOD)
+	var has_bench_glb := ResourceLoader.exists("res://assets/models/props/bench_wood.glb")
 	for s in [-1, 1]:
-		_box(Vector3(0.08, 0.75, 0.7), p + Vector3(0.75 * s, 0.38, 0), Placeables.DARK_WOOD)
-		_box(Vector3(1.8, 0.06, 0.35), p + Vector3(0, 0.45, 0.75 * s), wood)
-		_box(Vector3(0.08, 0.45, 0.3), p + Vector3(0, 0.22, 0.75 * s), Placeables.DARK_WOOD)
-		var seat := p + Vector3(0.4, -0.45, 0.75 * s)
+		var bench_built := false
+		if has_bench_glb:
+			var bm := AssetLoader.load_model("res://assets/models/props/bench_wood.glb", 0.62, func() -> Node3D: return Node3D.new())
+			if bm != null and bm.get_child_count() > 0:
+				AssetLoader.optimize_prop(bm, 45.0, false)
+				bm.position = p + Vector3(0, 0, 1.05 * s)
+				add_child(bm)
+				bench_built = true
+		if not bench_built:
+			_box(Vector3(1.8, 0.06, 0.35), p + Vector3(0, 0.45, 0.75 * s), wood)
+			_box(Vector3(0.08, 0.45, 0.3), p + Vector3(0, 0.22, 0.75 * s), Placeables.DARK_WOOD)
+		var seat := p + Vector3(0.4, -0.45, 1.05 * s)
 		if not Engine.is_editor_hint() and game != null:
 			game.interactions.add(seat + Vector3(0, 0.6, 0), 1.0, "Hinsetzen", func(): game.sit_down(global_transform * seat, global_rotation.y + (PI if s > 0 else 0.0)), null, self)
-	Placeables.cyl(self, 0.04, 0.2, p + Vector3(-0.3, 0.92, 0.1), Color(0.45, 0.28, 0.08))
+	Placeables.cyl(self, 0.04, 0.2, p + Vector3(-0.3, 1.04, 0.1), Color(0.45, 0.28, 0.08))
 
 
 ## Geweihluster: Leuchter aus Geweihstangen über der Gaststube

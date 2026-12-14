@@ -43,38 +43,48 @@ static func make_cone(w: WorldBuilder, pos: Vector3) -> PhysicsProp:
 	p.world = w
 	p.mass = 4.5
 	p._half_h = 0.34
-	var base := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.42, 0.06, 0.42)
-	base.mesh = bm
-	base.position.y = -0.31
-	base.material_override = Toon.solid(Color(0.14, 0.14, 0.16), false)
-	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	p.add_child(base)
+	var used_glb := false
+	if ResourceLoader.exists("res://assets/models/props/traffic_cone.glb"):
+		var cone_m := AssetLoader.load_model("res://assets/models/props/traffic_cone.glb", 0.68, func() -> Node3D: return Node3D.new())
+		if cone_m != null and cone_m.get_child_count() > 0:
+			cone_m.position.y = -0.34
+			for mi in cone_m.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			p.add_child(cone_m)
+			used_glb = true
+	if not used_glb:
+		var base := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.42, 0.06, 0.42)
+		base.mesh = bm
+		base.position.y = -0.31
+		base.material_override = Toon.solid(Color(0.14, 0.14, 0.16), false)
+		base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.add_child(base)
 
-	var cone := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.05
-	cm.bottom_radius = 0.18
-	cm.height = 0.62
-	cm.radial_segments = 10
-	cone.mesh = cm
-	cone.position.y = 0.02
-	cone.material_override = Toon.solid(Color(1.0, 0.42, 0.05), false)
-	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	p.add_child(cone)
+		var cone := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.05
+		cm.bottom_radius = 0.18
+		cm.height = 0.62
+		cm.radial_segments = 10
+		cone.mesh = cm
+		cone.position.y = 0.02
+		cone.material_override = Toon.solid(Color(1.0, 0.42, 0.05), false)
+		cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.add_child(cone)
 
-	var stripe := MeshInstance3D.new()
-	var sm := CylinderMesh.new()
-	sm.top_radius = 0.105
-	sm.bottom_radius = 0.135
-	sm.height = 0.14
-	sm.radial_segments = 10
-	stripe.mesh = sm
-	stripe.position.y = 0.06
-	stripe.material_override = Toon.solid(Color(0.95, 0.95, 0.95), false)
-	stripe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	p.add_child(stripe)
+		var stripe := MeshInstance3D.new()
+		var sm := CylinderMesh.new()
+		sm.top_radius = 0.105
+		sm.bottom_radius = 0.135
+		sm.height = 0.14
+		sm.radial_segments = 10
+		stripe.mesh = sm
+		stripe.position.y = 0.06
+		stripe.material_override = Toon.solid(Color(0.95, 0.95, 0.95), false)
+		stripe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.add_child(stripe)
 
 	var cs := CollisionShape3D.new()
 	var cyl := CylinderShape3D.new()

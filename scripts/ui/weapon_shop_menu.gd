@@ -472,10 +472,22 @@ static func open(game: Node, initial_tab := "weapons", initial_id := "bolt_actio
 	qammo_stock_lbl.add_theme_color_override("font_color", COL_MUTED)
 	qammo_txt_vb.add_child(qammo_stock_lbl)
 
-	var qammo_btn_1 := _styled_btn("+1 Pack", COL_TEAL, COL_TEXT, COL_BORDER, 12, 7, 13)
-	var qammo_btn_bulk := _styled_btn("+5 Packs", Color(0.16, 0.36, 0.24), COL_TEXT, COL_GREEN, 12, 7, 13)
-	qammo_hb.add_child(qammo_btn_1)
-	qammo_hb.add_child(qammo_btn_bulk)
+	var qammo_minus := _styled_btn("-", COL_CARD, COL_TEXT, COL_BORDER_SUBTLE, 10, 7, 14)
+	qammo_minus.custom_minimum_size.x = 34
+	var qammo_qty_lbl := Label.new()
+	qammo_qty_lbl.text = "1"
+	qammo_qty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	qammo_qty_lbl.custom_minimum_size.x = 32
+	qammo_qty_lbl.add_theme_font_size_override("font_size", 14)
+	qammo_qty_lbl.add_theme_color_override("font_color", COL_GOLD)
+	var qammo_plus := _styled_btn("+", COL_CARD, COL_TEXT, COL_BORDER_SUBTLE, 10, 7, 14)
+	qammo_plus.custom_minimum_size.x = 34
+	var qammo_buy_btn := _styled_btn("Kaufen", COL_TEAL, COL_TEXT, COL_BORDER, 14, 7, 13)
+	qammo_buy_btn.custom_minimum_size.x = 155
+	qammo_hb.add_child(qammo_minus)
+	qammo_hb.add_child(qammo_qty_lbl)
+	qammo_hb.add_child(qammo_plus)
+	qammo_hb.add_child(qammo_buy_btn)
 
 	# --- Tab 2: Munition ---
 	var ammo_page := ScrollContainer.new()
@@ -569,26 +581,36 @@ static func open(game: Node, initial_tab := "weapons", initial_id := "bolt_actio
 					hud.toast("%s gekauft!" % str(it.get("name", wid)), 2.2)
 				(refresh_box[0] as Callable).call_deferred())
 
-		# Passender Munitions-Schnellkauf
+		# Passender Munitions-Schnellkauf mit - / +
+		var ammo_qty := [1]
+		var max_q := mini(99, maxi(1, int(GameState.money / maxi(1, ammo_price))))
 		qammo_icon.set_item(ammo_id)
 		qammo_name_lbl.text = "Passende Munition: %s" % str(ammo_it.get("name", ammo_id))
 		qammo_stock_lbl.text = "Im Inventar: %d Stk." % GameState.count(ammo_id)
-		qammo_btn_1.text = "+1 (%s)" % _fmt_euro(ammo_price)
-		qammo_btn_1.disabled = not GameState.can_pay(ammo_price)
-		qammo_btn_bulk.text = "+%d (%s)" % [bulk, _fmt_euro(ammo_price * bulk)]
-		qammo_btn_bulk.disabled = not GameState.can_pay(ammo_price * bulk)
-		for c in qammo_btn_1.pressed.get_connections():
-			qammo_btn_1.pressed.disconnect(c.callable)
-		for c in qammo_btn_bulk.pressed.get_connections():
-			qammo_btn_bulk.pressed.disconnect(c.callable)
-		qammo_btn_1.pressed.connect(func():
-			if _buy_many(game, ammo_id, 1):
+		var update_qammo := func():
+			qammo_qty_lbl.text = str(ammo_qty[0])
+			var cost := ammo_price * ammo_qty[0]
+			qammo_buy_btn.text = "Kaufen (%dx = %s)" % [ammo_qty[0], _fmt_euro(cost)]
+			qammo_buy_btn.disabled = not GameState.can_pay(cost)
+		for c in qammo_minus.pressed.get_connections():
+			qammo_minus.pressed.disconnect(c.callable)
+		for c in qammo_plus.pressed.get_connections():
+			qammo_plus.pressed.disconnect(c.callable)
+		for c in qammo_buy_btn.pressed.get_connections():
+			qammo_buy_btn.pressed.disconnect(c.callable)
+		qammo_minus.pressed.connect(func():
+			Sfx.play_2d(frame, Sfx.click(), -8.0)
+			ammo_qty[0] = maxi(1, ammo_qty[0] - 1)
+			update_qammo.call())
+		qammo_plus.pressed.connect(func():
+			Sfx.play_2d(frame, Sfx.click(), -8.0)
+			ammo_qty[0] = mini(max_q, ammo_qty[0] + 1)
+			update_qammo.call())
+		qammo_buy_btn.pressed.connect(func():
+			if _buy_many(game, ammo_id, ammo_qty[0]):
 				Sfx.play_2d(frame, Sfx.click(), -6.0)
 			(refresh_box[0] as Callable).call_deferred())
-		qammo_btn_bulk.pressed.connect(func():
-			if _buy_many(game, ammo_id, bulk):
-				Sfx.play_2d(frame, Sfx.click(), -6.0)
-			(refresh_box[0] as Callable).call_deferred())
+		update_qammo.call()
 
 		# Linke Waffen-Karten aktualisieren
 		for k in weapon_cards:
@@ -717,23 +739,49 @@ static func open(game: Node, initial_tab := "weapons", initial_id := "bolt_actio
 			b_vb.add_theme_constant_override("separation", 6)
 			hb.add_child(b_vb)
 
-			var b1 := _styled_btn("+1 (%s)" % _fmt_euro(price), COL_TEAL, COL_TEXT, COL_BORDER, 12, 6, 13)
-			b1.custom_minimum_size.x = 128
-			b1.disabled = not GameState.can_pay(price)
-			b1.pressed.connect(func():
-				if _buy_many(game, aid, 1):
-					Sfx.play_2d(frame, Sfx.click(), -6.0)
-				(refresh_box[0] as Callable).call_deferred())
-			b_vb.add_child(b1)
+			var a_qty := [1]
+			var a_max := mini(99, maxi(1, int(GameState.money / maxi(1, price))))
+			var qty_row := HBoxContainer.new()
+			qty_row.alignment = BoxContainer.ALIGNMENT_CENTER
+			qty_row.add_theme_constant_override("separation", 4)
+			b_vb.add_child(qty_row)
 
-			var b_bulk := _styled_btn("+%d (%s)" % [bulk, _fmt_euro(price * bulk)], Color(0.16, 0.36, 0.24), COL_TEXT, COL_GREEN, 12, 6, 13)
-			b_bulk.custom_minimum_size.x = 128
-			b_bulk.disabled = not GameState.can_pay(price * bulk)
-			b_bulk.pressed.connect(func():
-				if _buy_many(game, aid, bulk):
+			var m_btn := _styled_btn("-", COL_CARD, COL_TEXT, COL_BORDER_SUBTLE, 8, 4, 13)
+			m_btn.custom_minimum_size.x = 32
+			qty_row.add_child(m_btn)
+			var q_lbl := Label.new()
+			q_lbl.text = "1"
+			q_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			q_lbl.custom_minimum_size.x = 30
+			q_lbl.add_theme_font_size_override("font_size", 14)
+			q_lbl.add_theme_color_override("font_color", COL_GOLD)
+			qty_row.add_child(q_lbl)
+			var p_btn := _styled_btn("+", COL_CARD, COL_TEXT, COL_BORDER_SUBTLE, 8, 4, 13)
+			p_btn.custom_minimum_size.x = 32
+			qty_row.add_child(p_btn)
+
+			var b_buy := _styled_btn("Kaufen", COL_TEAL, COL_TEXT, COL_BORDER, 10, 6, 13)
+			b_buy.custom_minimum_size.x = 148
+			b_vb.add_child(b_buy)
+
+			var upd_ammo := func():
+				q_lbl.text = str(a_qty[0])
+				var cost := price * a_qty[0]
+				b_buy.text = "Kaufen (%dx = %s)" % [a_qty[0], _fmt_euro(cost)]
+				b_buy.disabled = not GameState.can_pay(cost)
+			m_btn.pressed.connect(func():
+				Sfx.play_2d(frame, Sfx.click(), -8.0)
+				a_qty[0] = maxi(1, a_qty[0] - 1)
+				upd_ammo.call())
+			p_btn.pressed.connect(func():
+				Sfx.play_2d(frame, Sfx.click(), -8.0)
+				a_qty[0] = mini(a_max, a_qty[0] + 1)
+				upd_ammo.call())
+			b_buy.pressed.connect(func():
+				if _buy_many(game, aid, a_qty[0]):
 					Sfx.play_2d(frame, Sfx.click(), -6.0)
 				(refresh_box[0] as Callable).call_deferred())
-			b_vb.add_child(b_bulk)
+			upd_ammo.call()
 
 	var rebuild_gear := func():
 		for ch in gear_grid.get_children():

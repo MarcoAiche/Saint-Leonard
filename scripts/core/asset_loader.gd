@@ -1,3 +1,4 @@
+@tool
 class_name AssetLoader
 extends RefCounted
 ## Lädt optionale .glb-Modelle aus res://assets/models/, skaliert sie per AABB automatisch
@@ -170,6 +171,23 @@ static func _configure_meshes(root: Node, apply_stylized_shading: bool, render_l
 						var sm := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
 						sm.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
 						mi.set_surface_override_material(s, sm)
+		for child in n.get_children():
+			stack.append(child)
+
+
+## Begrenzt Sichtweite und deaktiviert teure Echtzeit-Schatten auf Multi-Mesh-GLBs (Laptop-FPS-Schutz)
+static func optimize_prop(root: Node, max_vis: float, shadows := false) -> void:
+	if root == null:
+		return
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is MeshInstance3D:
+			var mi := n as MeshInstance3D
+			if max_vis > 0.0:
+				mi.visibility_range_end = max_vis
+			if not shadows:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for child in n.get_children():
 			stack.append(child)
 

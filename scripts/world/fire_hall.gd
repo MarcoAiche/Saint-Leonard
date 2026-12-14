@@ -10,6 +10,13 @@ const OSM_ID := 424764105
 const SIZE := Vector2(11.0, 9.0)
 const WALL_H := 4.2
 
+@export var bar_height: float = 2.75:
+	set(v):
+		bar_height = maxf(v, 0.5)
+		if is_inside_tree() and Engine.is_editor_hint():
+			_clear_generated()
+			_build()
+
 var game: Node
 var world: WorldBuilder
 var door := Vector3.ZERO  # Weltposition vor dem Tor
@@ -160,12 +167,32 @@ func _build() -> void:
 
 	var I: Interactions = game.interactions if (not Engine.is_editor_hint() and game != null) else null
 	# Bar hinten links
-	var bar := Vector3(-hx + 2.4, 0.15, -hz + 1.3)
-	_box(Vector3(3.4, 1.1, 0.7), bar + Vector3(0, 0.55, 0.3), Placeables.WOOD, true)
-	_box(Vector3(3.6, 0.08, 0.9), bar + Vector3(0, 1.12, 0.3), Placeables.DARK_WOOD)
-	_box(Vector3(3.2, 1.4, 0.3), bar + Vector3(0, 1.6, -0.75), Placeables.DARK_WOOD)
-	for k in 8:
-		Placeables.cyl(self, 0.05, 0.28, bar + Vector3(-1.3 + k * 0.37, 1.95, -0.65), Color.from_hsv(0.08 + k * 0.05, 0.6, 0.6))
+	var bar := Vector3(-hx + 2.5, 0.15, -hz + 1.8)
+	var fbar_built := false
+	if ResourceLoader.exists("res://assets/models/props/firehall_bar.glb"):
+		var fbar := AssetLoader.load_model("res://assets/models/props/firehall_bar.glb", bar_height, func() -> Node3D: return Node3D.new())
+		if fbar != null and fbar.get_child_count() > 0:
+			AssetLoader.optimize_prop(fbar, 45.0, false)
+			var fb_aabb := AssetLoader._compute_visual_aabb(fbar)
+			var fb_c := fb_aabb.get_center()
+			fbar.rotation.y = PI
+			fbar.position = bar + Vector3(fb_c.x, 0.0, fb_c.z)
+			add_child(fbar)
+			var fsb := StaticBody3D.new()
+			fsb.position = bar + Vector3(0.0, 0.58, 0.4)
+			var fcs := CollisionShape3D.new()
+			var fbs := BoxShape3D.new()
+			fbs.size = Vector3(4.5, 1.15, 1.1)
+			fcs.shape = fbs
+			fsb.add_child(fcs)
+			add_child(fsb)
+			fbar_built = true
+	if not fbar_built:
+		_box(Vector3(3.4, 1.1, 0.7), bar + Vector3(0, 0.55, 0.3), Placeables.WOOD, true)
+		_box(Vector3(3.6, 0.08, 0.9), bar + Vector3(0, 1.12, 0.3), Placeables.DARK_WOOD)
+		_box(Vector3(3.2, 1.4, 0.3), bar + Vector3(0, 1.6, -0.75), Placeables.DARK_WOOD)
+		for k in 8:
+			Placeables.cyl(self, 0.05, 0.28, bar + Vector3(-1.3 + k * 0.37, 1.95, -0.65), Color.from_hsv(0.08 + k * 0.05, 0.6, 0.6))
 	if I != null:
 		var kommandant := Npc.new("Kommandant Ferdl", {shirt = Color(0.12, 0.15, 0.25), pants = Color(0.12, 0.15, 0.25), hat = "none"})
 		add_child(kommandant)
@@ -226,8 +253,18 @@ func _build() -> void:
 	if I != null:
 		I.add(sm + Vector3(0, 1, 0.7), 2.0, "Spielautomat", func(): game.casino.open_slots(), null, self)
 	# Darts und Plakat
-	var dart := Placeables.cyl(self, 0.25, 0.04, Vector3(hx - 0.2, 1.7, -1.5), Color(0.15, 0.15, 0.15))
-	dart.rotation = Vector3(0, 0, PI / 2)
+	var dart_built := false
+	if ResourceLoader.exists("res://assets/models/props/dartboard.glb"):
+		var dart_m := AssetLoader.load_model("res://assets/models/props/dartboard.glb", 0.62, func() -> Node3D: return Node3D.new())
+		if dart_m != null and dart_m.get_child_count() > 0:
+			AssetLoader.optimize_prop(dart_m, 45.0, false)
+			dart_m.position = Vector3(hx - 0.24, 1.45, -1.5)
+			dart_m.rotation.y = PI
+			add_child(dart_m)
+			dart_built = true
+	if not dart_built:
+		var dart := Placeables.cyl(self, 0.25, 0.04, Vector3(hx - 0.2, 1.7, -1.5), Color(0.15, 0.15, 0.15))
+		dart.rotation = Vector3(0, 0, PI / 2)
 	_box(Vector3(0.03, 1.0, 0.7), Vector3(-hx + 0.18, 1.8, 0.5), Color(0.95, 0.85, 0.3))
 	var poster := Label3D.new()
 	poster.text = "FEUERWEHR-\nFEST\nSa 20 Uhr"
@@ -237,18 +274,47 @@ func _build() -> void:
 	poster.position = Vector3(-hx + 0.21, 1.8, 0.5)
 	poster.rotation.y = PI / 2
 	add_child(poster)
-	# Biertischgarnitur vor dem Tor
+	# Biertischgarnitur vor dem Tor (neue 3D-Assets)
 	var bt := Vector3(3.5, 0.0, hz + 3.6)
-	_box(Vector3(2.2, 0.06, 0.7), bt + Vector3(0, 0.75, 0), Placeables.WOOD)
+	var bt_tbl_ok := false
+	if ResourceLoader.exists("res://assets/models/props/table_wood.glb"):
+		var tm := AssetLoader.load_model("res://assets/models/props/table_wood.glb", 0.95, func() -> Node3D: return Node3D.new())
+		if tm != null and tm.get_child_count() > 0:
+			AssetLoader.optimize_prop(tm, 110.0, false)
+			tm.position = bt
+			tm.rotation.y = PI * 0.5
+			add_child(tm)
+			var tsb := StaticBody3D.new()
+			tsb.position = bt + Vector3(0, 0.48, 0)
+			var tcs := CollisionShape3D.new()
+			var tbs := BoxShape3D.new()
+			tbs.size = Vector3(2.2, 0.95, 1.45)
+			tcs.shape = tbs
+			tsb.add_child(tcs)
+			add_child(tsb)
+			bt_tbl_ok = true
+	if not bt_tbl_ok:
+		_box(Vector3(2.2, 0.06, 0.7), bt + Vector3(0, 0.75, 0), Placeables.WOOD)
+		for s in [-1, 1]:
+			_box(Vector3(0.06, 0.72, 0.6), bt + Vector3(0.9 * s, 0.36, 0), Placeables.DARK_WOOD)
+	var has_bt_bench := ResourceLoader.exists("res://assets/models/props/bench_wood.glb")
 	for s in [-1, 1]:
-		_box(Vector3(0.06, 0.72, 0.6), bt + Vector3(0.9 * s, 0.36, 0), Placeables.DARK_WOOD)
-		_box(Vector3(2.2, 0.05, 0.3), bt + Vector3(0, 0.45, 0.65 * s), Placeables.WOOD)
+		var bm_ok := false
+		if has_bt_bench:
+			var bm := AssetLoader.load_model("res://assets/models/props/bench_wood.glb", 0.62, func() -> Node3D: return Node3D.new())
+			if bm != null and bm.get_child_count() > 0:
+				AssetLoader.optimize_prop(bm, 110.0, false)
+				bm.position = bt + Vector3(0, 0, 1.05 * s)
+				add_child(bm)
+				bm_ok = true
+		if not bm_ok:
+			_box(Vector3(2.2, 0.05, 0.3), bt + Vector3(0, 0.45, 0.65 * s), Placeables.WOOD)
 	for k in 3:
-		Placeables.cyl(self, 0.04, 0.2, bt + Vector3(-0.6 + k * 0.6, 0.88, 0.1 * (k - 1)), Color(0.45, 0.28, 0.08))
+		Placeables.cyl(self, 0.04, 0.2, bt + Vector3(-0.6 + k * 0.6, 1.02, 0.1 * (k - 1)), Color(0.45, 0.28, 0.08))
 	for s in [-1, 1]:
-		var seat_pos := bt + Vector3(0, 0, 0.65 * s)
+		var seat_pos := bt + Vector3(0, 0, 1.05 * s)
 		if I != null:
-			I.add(seat_pos + Vector3(0, 0.5, 0), 1.3, "Hinsetzen", func(): game.sit_down(_local(seat_pos), global_rotation.y + (PI if s > 0 else 0.0)), null, self)
+			I.add(seat_pos + Vector3(0, 0.55, 0), 1.3, "Hinsetzen", func(): game.sit_down(_local(seat_pos), global_rotation.y + (PI if s > 0 else 0.0)), null, self)
 	# Altes Löschfahrzeug
 	_fire_truck(Vector3(-4.8, 0.0, hz + 3.4))
 
