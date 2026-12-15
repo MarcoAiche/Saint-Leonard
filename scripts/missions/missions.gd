@@ -6,7 +6,7 @@ extends Node
 
 const CHAPTERS := [
 	{title = "Kapitel 1: Ankommen", goals = [
-		["talk", "Sprich mit Wirt Sepp vor dem Gasthaus Pirtscher"],
+		["talk", "Sprich mit Tschauli vor dem Gasthaus Pirtscher"],
 		["sold_meat", "Erlege ein Reh und verkaufe das Fleisch bei der Fleischerei in der Stadt"],
 		["house", "Kauf dir im Bauhaus ein Starterhaus für Saint Leonard"],
 	]},
@@ -15,19 +15,19 @@ const CHAPTERS := [
 		["ingredients", "Kauf im Supermarkt Zucker (2), Hefe (1) und Obst (2)"],
 		["place_still", "Stell den Kessel versteckt im Wald auf, weit weg vom Dorf"],
 		["brew5", "Brenne mindestens 5 Flaschen Schwarzgebrannten"],
-		["deliver5", "Bring 5 Flaschen zu Wirt Sepp (an der Polizei vorbei)"],
+		["deliver5", "Bring 5 Flaschen zu Tschauli (an der Polizei vorbei)"],
 	]},
 	{title = "Kapitel 3: Die Legende und das Fest", goals = [
 		["legend", "Spür in den Südbergen den Riesenhirsch auf und erlege ihn"],
-		["legend_deliver", "Bring das Geweih für die Trophäenwand zu Sepp"],
+		["legend_deliver", "Bring das Geweih für die Trophäenwand zu Tschauli"],
 		["crates", "Kauf 4 Festkisten Bier im Supermarkt und bring sie mit dem Pickup zum Gasthaus"],
 		["festival", "Großrazzia! Fahr nach 19 Uhr mit dem Pickup zum Fest beim Gasthaus"],
 	]},
 ]
 const STORY_TEXT := [
-	"\"Servus! Schön, dass wieder wer Junger nach Saint Leonard zieht. Aber ich sag's dir ehrlich: Das Gasthaus ist pleite. Der Inspektor aus der Stadt will zusperren. Wenn du mir hilfst, hilf ich dir. Schau, dass du Fuß fasst: Geh jagen, verkauf das Fleisch beim Franz in der Stadt und kauf dir ein Häusl.\"",
-	"\"Du hast dich gut eingelebt! Jetzt brauch ich was Stärkeres für die Gäste. Bau dir einen Brennkessel, irgendwo tief im Wald, wo keiner schaut. Und pass auf: Wenn der Kessel zu heiß wird, kracht's, und dann ist die Polizei da.\"",
-	"\"Die Leut' reden nur noch von meinem Schnaps! Jetzt fehlt nur noch eins: Oben in den Bergen soll ein Riesenhirsch stehen. So ein Geweih an der Wand, und wir machen ein Fest, das die ganze Stadt sieht. Aber Vorsicht, der Inspektor schickt die Polizei.\"",
+	"\"Servus! Schön, dass wieder wer Junger nach Saint Leonard zieht. Aber ich sag's dir ehrlich: Das Gasthaus von der Bibi und mir ist pleite. Der Inspektor Kasche aus der Stadt will zusperren. Wenn du mir hilfst, hilf ich dir. Schau, dass du Fuß fasst: Geh jagen, verkauf das Fleisch beim Franz in der Stadt und kauf dir ein Häusl.\"",
+	"\"Du hast dich gut eingelebt! Jetzt brauch ma mit der Bibi was Stärkeres für die Gäste. Bau dir einen Brennkessel, irgendwo tief im Wald, wo keiner schaut. Und pass auf: Wenn der Kessel zu heiß wird, kracht's, und dann ist der Kasche mit der Polizei da.\"",
+	"\"Die Leut' reden nur noch von unserem Schnaps! Jetzt fehlt nur noch eins: Oben in den Bergen soll ein Riesenhirsch stehen. So ein Geweih an der Wand, und die Bibi und i machen ein Fest, das die ganze Stadt sieht. Aber Vorsicht, der Inspektor Kasche schickt die Polizei.\"",
 ]
 
 var game: Node
@@ -72,11 +72,11 @@ func _complete(id: String) -> void:
 			return
 	var reward: int = [300, 600, 1500][int(GameState.story.chapter) - 1]
 	GameState.add_money(reward)
-	GameState.notify("Wirt Sepp", "%s geschafft! Danke dir. %d € für dich." % [ch.title, reward])
+	GameState.notify("Tschauli", "%s geschafft! Danke dir. %d € für dich." % [ch.title, reward])
 	GameState.story.chapter = int(GameState.story.chapter) + 1
 	if GameState.story.chapter > CHAPTERS.size():
 		GameState.story.done = true
-		GameState.notify("Wirt Sepp", "Das Gasthaus Pirtscher ist gerettet! Ab heute zahlt ihr bei mir nix mehr.")
+		GameState.notify("Tschauli", "Das Gasthaus Pirtscher ist gerettet! Ab heute zahlt ihr bei der Bibi und mir nix mehr.")
 	else:
 		GameState.story.talked = false
 	_on_chapter_start()
@@ -106,10 +106,10 @@ func goals() -> Array:
 
 func pub_talk_text() -> String:
 	if GameState.story.get("done", false):
-		return "Sepp: \"Auf Saint Leonard!\""
+		return "Tschauli: \"Auf Saint Leonard!\""
 	var c: int = int(GameState.story.chapter)
 	if not GameState.story.get("talked", false):
-		return "Sepp hat dir was zu erzählen (%s)" % chapter().title
+		return "Tschauli hat dir was zu erzählen (%s)" % chapter().title
 	if c == 2 and not goal_done("deliver5") and GameState.count("moonshine") >= 5:
 		return "5 Flaschen Schwarzgebrannten abgeben"
 	if c == 3 and not goal_done("legend_deliver") and GameState.has("legend_antlers"):
@@ -126,7 +126,7 @@ func talk_to_pub() -> void:
 	var c: int = int(GameState.story.chapter)
 	if not GameState.story.get("done", false) and not GameState.story.get("talked", false):
 		GameState.story.talked = true
-		game.hud.show_dialog("Wirt Sepp", STORY_TEXT[clampi(c - 1, 0, 2)], [["Pack ma's!", func(): pass]])
+		game.hud.show_dialog("Tschauli", STORY_TEXT[clampi(c - 1, 0, 2)], [["Pack ma's!", func(): pass]])
 		if c == 1:
 			_complete("talk")
 		if c == 3:
@@ -237,7 +237,7 @@ func _make_job(t: String, id: String, rng: RandomNumberGenerator) -> Dictionary:
 			var n := rng.randi_range(2, 4)
 			return {id = id, type = t, text = "Fleischerei Franz: Bring %d Stück Wildfleisch" % n, reward = 70 * n + 60, need = {meat = n}, state = "offer"}
 		"pub_order":
-			return {id = id, type = t, text = "Wirt Sepp: 2 Flaschen Schwarzgebrannter und 2 Grillfleisch", reward = 320, need = {moonshine = 2, meat_cooked = 2}, state = "offer"}
+			return {id = id, type = t, text = "Gasthaus Pirtscher (Tschauli): 2 Flaschen Schwarzgebrannter und 2 Grillfleisch", reward = 320, need = {moonshine = 2, meat_cooked = 2}, state = "offer"}
 		"stranded":
 			var p := _remote_spot(rng)
 			return {id = id, type = t, text = "Pannenhilfe: Jemand hat in den Bergen keinen Sprit mehr. Bring einen Reservekanister.", reward = 180, target = [p.x, p.y], state = "offer"}
@@ -246,7 +246,7 @@ func _make_job(t: String, id: String, rng: RandomNumberGenerator) -> Dictionary:
 			return {id = id, type = t, text = "Festgefahren: Ein Bauer steckt im Matsch. Zieh ihn mit der Seilwinde raus.", reward = 220, target = [p2.x, p2.y], state = "offer"}
 		_:
 			var p3 := _remote_spot(rng, true)
-			return {id = id, type = "dare", text = "Tankwart Hias: \"Bring die Kiste zur Hütte in den Bergen. Aber nur über Feldwege, ja?\"", reward = 380, target = [p3.x, p3.y], state = "offer"}
+			return {id = id, type = "dare", text = "Tankwart Dejan: \"Bring die Kiste zur Hütte in den Bergen. Aber nur über Feldwege, ja?\"", reward = 380, target = [p3.x, p3.y], state = "offer"}
 
 
 func _remote_spot(rng: RandomNumberGenerator, mountains := false) -> Vector2:
@@ -314,7 +314,7 @@ func _update_side_jobs() -> void:
 				if j.dirty > 8.0:
 					j.state = "failed"
 					GameState.take("crate")
-					GameState.notify("Tankwart Hias", "Haha, auf der Straße erwischt! Mutprobe verloren.")
+					GameState.notify("Tankwart Dejan", "Haha, auf der Straße erwischt! Mutprobe verloren.")
 			var t := Vector3(j.target[0], 0, j.target[1])
 			var pp: Vector3 = game.player.global_position
 			if Vector2(pp.x, pp.z).distance_to(Vector2(t.x, t.z)) < 25.0 and GameState.has("crate"):

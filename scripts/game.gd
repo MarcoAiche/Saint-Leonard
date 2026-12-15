@@ -633,7 +633,7 @@ Dein Fortschritt ist bis zur letzten Sicherung auf dem Server gespeichert." % re
 	_setup_ambience()
 
 	if not GameState.story.get("talked", false) and int(GameState.story.chapter) == 1:
-		hud.toast("Willkommen in Saint Leonard! Sprich mit Wirt Sepp (F).", 6.0)
+		hud.toast("Willkommen in Saint Leonard! Sprich mit Tschauli (F).", 6.0)
 	else:
 		hud.toast("Willkommen zurück, %s!" % GameState.player_name, 4.0)
 	if not DebugTools.active:
@@ -1582,7 +1582,7 @@ func refresh_home_parked_cars() -> void:
 
 
 func police_desk() -> void:
-	hud.show_dialog("Polizeiinspektion", police.pay_open_fines(), [["OK", func(): pass]])
+	hud.show_dialog("Inspektor Kasche", police.pay_open_fines(), [["OK", func(): pass]])
 
 
 func buy_house(type_idx: int) -> void:
@@ -2645,7 +2645,7 @@ func _impact(pos: Vector3, normal: Vector3) -> void:
 
 func _on_animal_died(a: Animal, c: Carcass) -> void:
 	if a.species == "legend":
-		GameState.notify("Wirt Sepp", "Der Riesenhirsch! Nimm ihn aus und bring mir das Geweih.")
+		GameState.notify("Tschauli", "Der Riesenhirsch! Nimm ihn aus und bring uns das Geweih.")
 	if Net.is_server():
 		Net.animal_killed_on_server(a.net_id, a._last_die_dir)
 	c.net_id = a.net_id

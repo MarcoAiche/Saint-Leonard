@@ -13,7 +13,7 @@ const RANKS := ["2", "3", "4", "5", "6", "7", "8", "9", "10", "B", "D", "K", "A"
 const SUITS := ["♣", "♦", "♥", "♠"]
 const HAND_NAMES := ["Höchste Karte", "Ein Paar", "Zwei Paare", "Drilling", "Straße", "Flush", "Full House", "Vierling", "Straight Flush"]
 const NPCS := [
-	{name = "Hias", style = 0.5}, {name = "Mitzi", style = 0.3}, {name = "Lois", style = 0.8}, {name = "Resi", style = 0.4},
+	{name = "Dejan", style = 0.5}, {name = "Mitzi", style = 0.3}, {name = "Lois", style = 0.8}, {name = "Resi", style = 0.4},
 ]
 
 var players: Array = []  # {name, chips, npc, peer, hole, folded, all_in, bet, total, acted, style, sitting_out}

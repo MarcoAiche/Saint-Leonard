@@ -1,10 +1,10 @@
 @tool
 class_name Gasthaus
 extends Node3D
-## Gasthaus Pirtscher (Riegersdorf 1), begehbar: Gaststube mit Schank (Kellnerin Gerti, gleiches
-## Angebot wie bei Wirt Sepp), Tischen und Eckbank, Stammtisch mit Stammgästen, Kachelofen,
+## Gasthaus Pirtscher (Riegersdorf 1), begehbar: Gaststube mit Schank (Wirtin Bibi, gleiches
+## Angebot wie bei Tschauli), Tischen und Eckbank, Stammtisch mit Stammgästen, Kachelofen,
 ## Herrgottswinkel, Geweihluster und einer freien Wand für die Trophäen (Issue #9).
-## Steht auf dem echten Grundriss aus den Kartendaten; Wirt Sepp bleibt vor der Tür.
+## Steht auf dem echten Grundriss aus den Kartendaten; Tschauli bleibt vor der Tür.
 ## Lokale Achsen: +Z zeigt zur Straße (dort ist die Tür).
 
 const OSM_ID := 282883314
@@ -230,10 +230,10 @@ func _furnish(hx: float, hz: float) -> void:
 		for k in 12:
 			Placeables.cyl(self, 0.05, 0.3, Vector3(bx - 1.7 + (k % 6) * 0.68, 1.65 + (k / 6) * 0.6, -hz + 0.4), Color.from_hsv(0.05 + k * 0.04, 0.55, 0.55))
 	if I != null:
-		var gerti := Npc.new("Kellnerin Gerti", {shirt = Color(0.95, 0.95, 0.92), pants = Color(0.15, 0.35, 0.2), hat = "none"})
-		add_child(gerti)
-		gerti.position = Vector3(bx, 0.15, bz - 0.2)
-		I.add(Vector3(bx, 1.0, bz + 1.2), 2.8, "Schank: Kellnerin Gerti", func(): game.open_shop("pub"), null, self)
+		var bibi := Npc.new("Wirtin Bibi", {shirt = Color(0.95, 0.95, 0.92), pants = Color(0.15, 0.35, 0.2), hat = "none"})
+		add_child(bibi)
+		bibi.position = Vector3(bx, 0.15, bz - 0.2)
+		I.add(Vector3(bx, 1.0, bz + 1.2), 2.8, "Schank: Wirtin Bibi", func(): game.open_shop("pub"), null, self)
 	# Tische mit Bänken
 	var tables := [Vector3(2.0, 0, -1.5), Vector3(2.0, 0, 2.0), Vector3(-1.5, 0, 2.2)]
 	for tp in tables:
@@ -267,9 +267,9 @@ func _furnish(hx: float, hz: float) -> void:
 	plate.position = st + Vector3(0, 1.25, 0)
 	plate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(plate)
-	var guests := [["Altbauer Hubert", Color(0.35, 0.3, 0.25), "hunter"], ["Lois vom Berg", Color(0.6, 0.25, 0.2), "cap"], ["Pensionist Ferdinand", Color(0.4, 0.45, 0.55), "none"]]
+	var guests := [["Hubert", Color(0.35, 0.3, 0.25), "hunter"], ["Otto vom Berg", Color(0.6, 0.25, 0.2), "cap"]]
 	for k in guests.size():
-		var a := TAU * k / 3.0 + 0.4
+		var a := TAU * k / float(guests.size()) + 0.4
 		var pos := st + Vector3(cos(a) * 1.4, -0.45, sin(a) * 1.4)
 		_box(Vector3(0.45, 0.45, 0.45), st + Vector3(cos(a) * 1.4, 0.07, sin(a) * 1.4), Placeables.DARK_WOOD)
 		if I != null:

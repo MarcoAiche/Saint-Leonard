@@ -161,7 +161,7 @@ func refresh(game: Node, place_name: String) -> void:
 	if game and game.get("missions") and game.missions.has_method("pub_talk_text"):
 		obj = str(game.missions.pub_talk_text())
 	if obj.is_empty():
-		obj = "Sprich mit Wirt Sepp im Gasthaus" if not GameState.story.get("talked", false) else "Erkunde Saint Leonard & geh auf Jagd"
+		obj = "Sprich mit Tschauli vorm Gasthaus" if not GameState.story.get("talked", false) else "Erkunde Saint Leonard & geh auf Jagd"
 	_obj_lbl.text = "Aktuell: %s" % obj
 
 	var ppos := Vector2.ZERO
@@ -425,7 +425,7 @@ func _build_tab_settings(parent: Control) -> Control:
 	_fuel_pct_lbl = fuel_res.pct
 
 	_obj_lbl = Label.new()
-	_obj_lbl.text = "Aktuell: Sprich mit Wirt Sepp"
+	_obj_lbl.text = "Aktuell: Sprich mit Tschauli"
 	_obj_lbl.add_theme_font_size_override("font_size", 16)
 	_obj_lbl.add_theme_color_override("font_color", COL_MUTED)
 	_obj_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

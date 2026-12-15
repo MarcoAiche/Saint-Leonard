@@ -95,7 +95,7 @@ static func shop(game: Node, id: String) -> void:
 	var body := window(hud, Items.SHOP_NAMES.get(id, id))
 	var reopen := func(): shop(game, id)
 	if id == "pub":
-		text(body, "\"Griaß di! Was darf's sein?\"  (Wirt Sepp)")
+		text(body, "\"Griaß di! Was darf's sein?\"  (Wirtin Bibi & Tschauli)")
 		var story_line: String = game.missions.pub_talk_text()
 		if not story_line.is_empty():
 			row(body, story_line, "Reden", func():

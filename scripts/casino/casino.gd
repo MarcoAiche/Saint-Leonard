@@ -1034,7 +1034,7 @@ func on_raid() -> void:
 	noise = 0.0
 	game.hud.set_alert("RAZZIA! Polizei unterwegs zum Feuerwehrhaus (%d s)" % int(RAID_TIME))
 	Sfx.play_2d(game, Sfx.siren(), -6.0)
-	GameState.notify("Kommandant Ferdl", "Heast, de Polizei kummt! Schnell weg do!")
+	GameState.notify("Kommandant Freddy Galle", "Heast, de Polizei kummt! Schnell weg do!")
 	if game.police and hall:
 		game.police.dispatch(hall.door, "Illegales Glücksspiel im Feuerwehrhaus Korpitsch")
 

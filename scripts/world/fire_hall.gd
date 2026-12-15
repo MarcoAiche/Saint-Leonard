@@ -2,7 +2,7 @@
 class_name FireHall
 extends Node3D
 ## Feuerwehrhaus Korpitsch: Treffpunkt der Spieler. Begehbare Halle mit offenem Tor, Schlauchturm,
-## Bar (Kommandant Ferdl), Pokertisch (illegal, ab 20 Uhr), Roulette, Spielautomat, Biertischgarnitur
+## Bar (Kommandant Freddy Galle), Pokertisch (illegal, ab 20 Uhr), Roulette, Spielautomat, Biertischgarnitur
 ## vor dem Tor und dem alten Löschfahrzeug. Steht dort, wo das echte Gebäude in den Kartendaten ist.
 ## Lokale Achsen: +Z zeigt zum Tor (zur Straße).
 
@@ -194,10 +194,10 @@ func _build() -> void:
 		for k in 8:
 			Placeables.cyl(self, 0.05, 0.28, bar + Vector3(-1.3 + k * 0.37, 1.95, -0.65), Color.from_hsv(0.08 + k * 0.05, 0.6, 0.6))
 	if I != null:
-		var kommandant := Npc.new("Kommandant Ferdl", {shirt = Color(0.12, 0.15, 0.25), pants = Color(0.12, 0.15, 0.25), hat = "none"})
+		var kommandant := Npc.new("Kommandant Freddy Galle", {shirt = Color(0.12, 0.15, 0.25), pants = Color(0.12, 0.15, 0.25), hat = "none"})
 		add_child(kommandant)
 		kommandant.position = bar + Vector3(0, 0, -0.35)
-		I.add(bar + Vector3(0, 1, 1.0), 2.6, "Bar: Kommandant Ferdl", func(): game.open_shop("fire"), null, self)
+		I.add(bar + Vector3(0, 1, 1.0), 2.6, "Bar: Kommandant Freddy Galle", func(): game.open_shop("fire"), null, self)
 	# Pokertisch in der Mitte rechts
 	var pk := Vector3(2.4, 0.15, -1.2)
 	var felt := Placeables.cyl(self, 1.3, 0.1, pk + Vector3(0, 0.8, 0), Color(0.1, 0.4, 0.2))
