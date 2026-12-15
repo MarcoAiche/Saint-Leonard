@@ -27,6 +27,8 @@ var _ragdoll_bones: Array = []  # [{idx, rest, target}]
 var _ragdoll_active := false
 var _hand_bone_idx := -1
 var _aiming_glb := false
+var _modular_gltf := false
+var _sitting_glb := false
 var hand_anchor: Node3D
 var _held_node: Node3D
 var _held_slot := ""
@@ -83,6 +85,8 @@ func _process(_delta: float) -> void:
 		var xf := global_transform.affine_inverse() * _skeleton.global_transform * _skeleton.get_bone_global_pose(_hand_bone_idx)
 		hand_anchor.position = xf.origin + (Vector3(0, 0.18, 0.18) if _aiming_glb else Vector3.ZERO)
 		hand_anchor.basis = Basis.IDENTITY if _aiming_glb else Basis(Vector3.RIGHT, deg_to_rad(40))
+	if _modular_gltf and _sitting_glb and _skeleton != null and is_inside_tree():
+		_apply_modular_sit_pose()
 
 
 func _part(parent: Node3D, mesh: Mesh, color: Color, pos: Vector3, outline := false) -> MeshInstance3D:
@@ -107,6 +111,12 @@ func _build() -> void:
 			if oscene:
 				_build_glb(oscene, false, 2.25)
 				return
+	var mpath := str(outfit.get("model_path", ""))
+	if not mpath.is_empty() and ResourceLoader.exists(mpath):
+		var mscene := load(mpath) as PackedScene
+		if mscene:
+			_build_modular_gltf(mscene)
+			return
 	if not outfit.get("uniform", false) and ResourceLoader.exists("res://assets/models/characters/redneck_player.glb"):
 		var glb_wrap := AssetLoader.load_model("res://assets/models/characters/redneck_player.glb", 1.8, func() -> Node3D: return Node3D.new(), false, render_layer)
 		_glb_root = glb_wrap
@@ -361,6 +371,93 @@ func _build_glb(scene: PackedScene, dress := true, target_h := 1.82) -> void:
 		_dress_glb()
 
 
+## Quaternius-Modular-Charakter (.gltf): echte 3D-Kleidung, Material-Umfärbung, Idle-Animation & FPS-Culling
+func _build_modular_gltf(scene: PackedScene) -> void:
+	_modular_gltf = true
+	_glb_root = scene.instantiate() as Node3D
+	_glb_root.rotation.y = 0.0
+	_facing_pivot.add_child(_glb_root)
+	for hn in outfit.get("hide_nodes", []):
+		var found_node := _glb_root.find_child(str(hn), true, false)
+		if found_node is Node3D:
+			(found_node as Node3D).visible = false
+	var mat_colors: Dictionary = outfit.get("mat_colors", {})
+	var min_y := INF
+	var max_y := -INF
+	for mi in _glb_root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_inst := mi as MeshInstance3D
+		mesh_inst.layers = render_layer
+		if mesh_inst.mesh:
+			if not mat_colors.is_empty():
+				for si in mesh_inst.mesh.get_surface_count():
+					var mat := mesh_inst.get_active_material(si)
+					if mat is StandardMaterial3D and mat_colors.has(mat.resource_name):
+						var dup := mat.duplicate() as StandardMaterial3D
+						dup.albedo_color = mat_colors[mat.resource_name]
+						mesh_inst.set_surface_override_material(si, dup)
+			var a := mesh_inst.mesh.get_aabb()
+			var xf := _glb_root.global_transform.affine_inverse() * mesh_inst.global_transform
+			for corner_i in 8:
+				var c := xf * a.get_endpoint(corner_i)
+				min_y = minf(min_y, c.y)
+				max_y = maxf(max_y, c.y)
+	var h := max_y - min_y
+	if h <= 0.001 or not is_finite(h):
+		var vb := AssetLoader._compute_visual_aabb(_glb_root)
+		min_y = vb.position.y
+		h = vb.size.y
+	if h > 0.001 and is_finite(h):
+		var target_h := float(outfit.get("target_h", 2.25))
+		var s := target_h / h
+		_glb_root.scale = Vector3.ONE * s
+		_glb_root.position.y = -min_y * s
+	AssetLoader.optimize_prop(_glb_root, 85.0, false)
+	for ap in _glb_root.find_children("*", "AnimationPlayer", true, false):
+		_anim = ap as AnimationPlayer
+		break
+	for sk in _glb_root.find_children("*", "Skeleton3D", true, false):
+		var s3 := sk as Skeleton3D
+		_skeleton = s3
+		var idx := s3.find_bone("Wrist.R")
+		if idx >= 0:
+			_hand_bone_idx = idx
+			hand_anchor = Node3D.new()
+			add_child(hand_anchor)
+		break
+	if _anim:
+		var idle_name := "Idle" if _anim.has_animation("Idle") else ("Idle_Neutral" if _anim.has_animation("Idle_Neutral") else "")
+		if not idle_name.is_empty():
+			var anim_res := _anim.get_animation(idle_name)
+			if anim_res:
+				anim_res.loop_mode = Animation.LOOP_LINEAR
+				_anim.play(idle_name)
+				_anim.seek(randf() * maxf(anim_res.length, 0.1), true)
+	head = Node3D.new()
+	head.position = Vector3(0, 1.95, 0)
+	add_child(head)
+
+
+func _apply_modular_sit_pose() -> void:
+	if _skeleton == null:
+		return
+	var poses := {
+		"UpperLeg.L": deg_to_rad(-82.0),
+		"UpperLeg.R": deg_to_rad(-82.0),
+		"LowerLeg.L": deg_to_rad(82.0),
+		"LowerLeg.R": deg_to_rad(82.0),
+	}
+	for bname in poses:
+		var idx := _skeleton.find_bone(bname)
+		if idx < 0:
+			continue
+		var rest_local := _skeleton.get_bone_rest(idx)
+		var pidx := _skeleton.get_bone_parent(idx)
+		var p_basis := _skeleton.get_bone_global_rest(pidx).basis if pidx >= 0 else Basis.IDENTITY
+		var delta_skel := Basis(Vector3.RIGHT, float(poses[bname]))
+		var local_delta := p_basis.inverse() * delta_skel * p_basis
+		_skeleton.set_bone_pose_rotation(idx, (local_delta * rest_local.basis).get_rotation_quaternion())
+
+
 ## Farben (Haut, Oberteil, Hose, Haare, Schuhe) und Kleidungsteile für das 3D-Modell
 func _dress_glb() -> void:
 	var o := Outfit.normalize(outfit)
@@ -489,16 +586,38 @@ func animate(delta: float, speed: float, on_floor := true, aiming := false, sitt
 			_phase += delta * (4.0 + speed * 1.3)
 			if signf(before) != signf(sin(_phase)):
 				step_sign = 1.0
+		_sitting_glb = sitting
 		if _anim:
-			var want := "Armature|Idle"
-			if not on_floor:
-				want = "Armature|Jump"
-			elif speed > 5.0:
-				want = "Armature|Sprint"
-			elif speed > 0.3:
-				want = "Armature|Walk"
-			if _anim.has_animation(want) and _anim.current_animation != want:
-				_anim.play(want, 0.15)
+			if _modular_gltf:
+				if sitting:
+					var sit_idle := "Idle_Neutral" if _anim.has_animation("Idle_Neutral") else "Idle"
+					if _anim.has_animation(sit_idle):
+						var ar := _anim.get_animation(sit_idle)
+						if ar:
+							ar.loop_mode = Animation.LOOP_LINEAR
+						if _anim.current_animation != sit_idle:
+							_anim.play(sit_idle, 0.15)
+					_apply_modular_sit_pose()
+				else:
+					var want_m := "Run" if speed > 5.0 else ("Walk" if speed > 0.3 else "Idle")
+					if not _anim.has_animation(want_m):
+						want_m = "Idle_Neutral"
+					if _anim.has_animation(want_m):
+						var ar2 := _anim.get_animation(want_m)
+						if ar2:
+							ar2.loop_mode = Animation.LOOP_LINEAR
+						if _anim.current_animation != want_m:
+							_anim.play(want_m, 0.15)
+			else:
+				var want := "Armature|Idle"
+				if not on_floor:
+					want = "Armature|Jump"
+				elif speed > 5.0:
+					want = "Armature|Sprint"
+				elif speed > 0.3:
+					want = "Armature|Walk"
+				if _anim.has_animation(want) and _anim.current_animation != want:
+					_anim.play(want, 0.15)
 		_lying = lerpf(_lying, _target_lying, 1.0 - exp(-delta * 4.0))
 		rotation.x = -_lying * PI * 0.5
 		position.y = _lying * 0.3

@@ -83,8 +83,10 @@ var _poi_list: VBoxContainer
 var _poi_entries: Array = []
 
 # Fehler melden Tab
+const BUG_LIST_PATH := "/Users/s.h./Documents/Saint Leonard/Gemeldete Fehler.md"
 var _bug_edit: TextEdit
 var _bug_status: Label
+var _bug_list: VBoxContainer
 
 var _last_game: Node
 
@@ -172,6 +174,7 @@ func refresh(game: Node, place_name: String) -> void:
 		_topo_map.player_pos = ppos
 		_topo_map.queue_redraw()
 	_rebuild_poi_list(ppos)
+	_refresh_bug_list()
 	_select_tab(_active_tab)
 
 
@@ -522,7 +525,8 @@ func _build_tab_bug(parent: Control) -> Control:
 	b.add_child(info)
 
 	_bug_edit = TextEdit.new()
-	_bug_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_bug_edit.size_flags_vertical = Control.SIZE_FILL
+	_bug_edit.custom_minimum_size = Vector2(0, 130)
 	_bug_edit.placeholder_text = "z. B. Fahrzeug hängt beim Gasthaus fest / Textur fehlt ..."
 	_bug_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	_bug_edit.add_theme_font_size_override("font_size", 18)
@@ -549,6 +553,23 @@ func _build_tab_bug(parent: Control) -> Control:
 	send.add_theme_stylebox_override("hover", _glass_box(COL_TEAL_BRIGHT, 12, 1, COL_GOLD, 12))
 	send.pressed.connect(_submit_bug_report)
 	foot.add_child(send)
+
+	var list_hdr := Label.new()
+	list_hdr.text = "Gemeldete Fehler (Posteingang)"
+	list_hdr.add_theme_font_size_override("font_size", 16)
+	list_hdr.add_theme_color_override("font_color", COL_GOLD)
+	b.add_child(list_hdr)
+
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	b.add_child(sc)
+
+	_bug_list = VBoxContainer.new()
+	_bug_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bug_list.add_theme_constant_override("separation", 6)
+	sc.add_child(_bug_list)
+	_refresh_bug_list()
 	return c.card
 
 
@@ -562,18 +583,72 @@ func _submit_bug_report() -> void:
 	var pos := Vector3.ZERO
 	if _last_game and _last_game.get("player") and is_instance_valid(_last_game.player):
 		pos = _last_game.player.global_position
-	var line := "[%s | Tag %d %s | %s | Pos (%.1f, %.1f, %.1f) | €%d] %s\n" % [
+	var meta := "[%s | Tag %d %s | %s | Pos (%.1f, %.1f, %.1f) | €%d]" % [
 		Time.get_datetime_string_from_system(), GameState.day, GameState.clock_text(),
-		GameState.weather, pos.x, pos.y, pos.z, GameState.money, msg.replace("\n", " ")
+		GameState.weather, pos.x, pos.y, pos.z, GameState.money
 	]
+	var clean_msg := msg.replace("\n", " ")
+	var line := "%s %s\n" % [meta, clean_msg]
 	var existing := FileAccess.get_file_as_string("user://bug_reports.log") if FileAccess.file_exists("user://bug_reports.log") else ""
 	var f := FileAccess.open("user://bug_reports.log", FileAccess.WRITE)
 	if f:
 		f.store_string(existing + line)
 		f.close()
+	var saved_extra := false
+	if DirAccess.dir_exists_absolute(BUG_LIST_PATH.get_base_dir()):
+		var md_line := "- [ ] `%s` %s\n" % [meta, clean_msg]
+		var md_existing := ""
+		if FileAccess.file_exists(BUG_LIST_PATH):
+			md_existing = FileAccess.get_file_as_string(BUG_LIST_PATH)
+			if not md_existing.is_empty() and not md_existing.ends_with("\n"):
+				md_existing += "\n"
+		else:
+			md_existing = "# Saint Leonard — Gemeldete Fehler (Posteingang)\n\n## Eingegangene Meldungen\n\n"
+		var mf := FileAccess.open(BUG_LIST_PATH, FileAccess.WRITE)
+		if mf:
+			mf.store_string(md_existing + md_line)
+			mf.close()
+			saved_extra = true
 	_bug_edit.text = ""
 	_bug_status.add_theme_color_override("font_color", COL_GREEN_BAR)
-	_bug_status.text = "Gespeichert in user://bug_reports.log — danke!"
+	_bug_status.text = "In „Gemeldete Fehler“ gespeichert — danke!" if saved_extra else "Gespeichert in user://bug_reports.log — danke!"
+	_refresh_bug_list()
+
+
+func _refresh_bug_list() -> void:
+	if _bug_list == null:
+		return
+	for ch in _bug_list.get_children():
+		ch.queue_free()
+	var entries: Array[String] = []
+	if FileAccess.file_exists(BUG_LIST_PATH):
+		for raw_line in FileAccess.get_file_as_string(BUG_LIST_PATH).split("\n"):
+			var t := raw_line.strip_edges()
+			if t.begins_with("- ["):
+				entries.append(t)
+	elif FileAccess.file_exists("user://bug_reports.log"):
+		for raw_line in FileAccess.get_file_as_string("user://bug_reports.log").split("\n"):
+			var t := raw_line.strip_edges()
+			if not t.is_empty():
+				entries.append(t)
+	if entries.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.text = "Noch keine Meldungen."
+		empty_lbl.add_theme_font_size_override("font_size", 14)
+		empty_lbl.add_theme_color_override("font_color", COL_MUTED)
+		_bug_list.add_child(empty_lbl)
+		return
+	var shown := 0
+	for i in range(entries.size() - 1, -1, -1):
+		if shown >= 20:
+			break
+		var lbl := Label.new()
+		lbl.text = entries[i]
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.add_theme_font_size_override("font_size", 14)
+		lbl.add_theme_color_override("font_color", COL_TEXT)
+		_bug_list.add_child(lbl)
+		shown += 1
 
 
 func _rebuild_poi_list(ppos: Vector2) -> void:

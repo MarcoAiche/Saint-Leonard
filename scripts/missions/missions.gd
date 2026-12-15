@@ -344,7 +344,9 @@ func _refresh_side_npcs() -> void:
 				var body := Placeables.box(holder, Vector3(1.8, 1.3, 4.0), Vector3(3, 0.6 if j.type == "stranded" else 0.1, 0), Color(0.55, 0.6, 0.62), Vector3(0, 0.3, 0.12 if j.type == "stuck" else 0.0), true)
 				body.name = "Auto"
 				car.queue_free()
-				var npc := Npc.new("Bauer Lois" if j.type == "stuck" else "Wanderin Resi", {shirt = Color(0.6, 0.3, 0.5), hat = "none"})
+				var npc_name := "Bauer Lois" if j.type == "stuck" else "Wanderin Resi"
+				var npc_outfit := {model_path = "res://assets/characters/modular/men_farmer.gltf"} if j.type == "stuck" else {model_path = "res://assets/characters/modular/women_adventurer.gltf"}
+				var npc := Npc.new(npc_name, npc_outfit)
 				holder.add_child(npc)
 				var job: Dictionary = j
 				if j.type == "stranded":

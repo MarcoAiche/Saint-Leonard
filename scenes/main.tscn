@@ -30,6 +30,7 @@
 [ext_resource type="PackedScene" path="res://scenes/props/custom_poster.tscn" id="28_yq6so"]
 [ext_resource type="Texture2D" uid="uid://8agaqreahata" path="res://assets/textures/posters/IMG_0944.JPG" id="29_fv21b"]
 [ext_resource type="Texture2D" uid="uid://dfadxh4qtlkqy" path="res://assets/textures/posters/IMG_0945.jpeg" id="30_fv21b"]
+[ext_resource type="Texture2D" uid="uid://0cpfixebpmlu" path="res://assets/textures/posters/IMG_0946.JPG" id="31_tel4y"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.231373, 0.556863, 0.952941, 1)
@@ -242,6 +243,10 @@ image = ExtResource("29_fv21b")
 [node name="CustomPoster3" parent="." unique_id=304844337 instance=ExtResource("28_yq6so")]
 transform = Transform3D(-0.33190557, 0, 0.9433127, 0, 1, 0, -0.9433127, 0, -0.33190557, 3077.5347, 117.762695, 1010.2484)
 image = ExtResource("30_fv21b")
+
+[node name="CustomPoster2" parent="." unique_id=1076496287 instance=ExtResource("28_yq6so")]
+transform = Transform3D(-0.05842822, -0.28781107, 0.9559032, 0.0036435856, 0.95747125, 0.2885059, -0.998285, 0.020339806, -0.05489467, 300.1533, 106.007675, 1556.9967)
+image = ExtResource("31_tel4y")
 
 [editable path="WorldOverlays/MapMarkers"]
 [editable path="WorldOverlays/StLeonhardProps"]

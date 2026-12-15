@@ -525,12 +525,12 @@ func _build_props() -> void:
 		var tschauli_local := gh_door_local + Vector3(-1.3, 0, 0.9)
 		var tschauli_world := gh_sn.global_transform * tschauli_local
 		tschauli_world.y = world.height_at(tschauli_world.x, tschauli_world.z)
-		_npc(self, "Tschauli", tschauli_world, gh_sn.global_rotation.y, {shirt = Color(0.9, 0.9, 0.88), pants = Color(0.2, 0.2, 0.2), hat = "none"})
+		_npc(self, "Tschauli", tschauli_world, gh_sn.global_rotation.y, {model_path = "res://assets/characters/modular/men_casual_2.gltf"})
 		I.add(tschauli_world + Vector3(0, 1.0, 0), 3.2, "Gasthaus Pirtscher: Tschauli", func(): game.open_shop("pub"))
 		_slot_machine_local(gh_sn, gh_door_local + Vector3(1.6, 0, 2.4))
 	else:
 		var wirt_pos: Vector3 = pub.door + (Vector3(spawn.pos) - pub.door).normalized() * 1.2
-		_npc(self, "Tschauli", Vector3(wirt_pos.x, world.height_at(wirt_pos.x, wirt_pos.z), wirt_pos.z), 0.0, {shirt = Color(0.9, 0.9, 0.88), pants = Color(0.2, 0.2, 0.2), hat = "none"})
+		_npc(self, "Tschauli", Vector3(wirt_pos.x, world.height_at(wirt_pos.x, wirt_pos.z), wirt_pos.z), 0.0, {model_path = "res://assets/characters/modular/men_casual_2.gltf"})
 		I.add(wirt_pos, 3.0, "Gasthaus Pirtscher: Tschauli", func(): game.open_shop("pub"))
 		_slot_machine(Vector3(wirt_pos.x + 1.6, world.height_at(wirt_pos.x + 1.6, wirt_pos.z + 1.2), wirt_pos.z + 1.2))
 
@@ -540,9 +540,14 @@ func _build_props() -> void:
 	for id in shops:
 		var s: Dictionary = shops[id]
 		var sn: Node3D = s.get("scene_node", null)
-		var outfit := {shirt = SHOP_SIGNS[id][1].lightened(0.3), hat = "none"}
-		if id == "police":
-			outfit = {uniform = true, hat = "police", gender = "male"}
+		var shop_outfits := {
+			"bauhaus": {model_path = "res://assets/characters/modular/men_worker.gltf"},
+			"super": {model_path = "res://assets/characters/modular/women_casual.gltf"},
+			"gun": {model_path = "res://assets/characters/modular/men_swat.gltf"},
+			"butcher": {model_path = "res://assets/characters/modular/men_casual_2.gltf", mat_colors = {"LightBlue": Color(0.92, 0.92, 0.90), "LightBrown": Color(0.92, 0.92, 0.90), "Red_Dark": Color(0.18, 0.22, 0.28)}},
+			"police": {uniform = true, hat = "police", gender = "male"},
+		}
+		var outfit: Dictionary = shop_outfits.get(id, {shirt = SHOP_SIGNS[id][1].lightened(0.3), hat = "none"})
 		var npc_name: String = {"bauhaus": "Bauhaus-Verkäufer Kinke", "super": "Kassiererin Susi", "gun": "Büchsenmacher Toni", "butcher": "Fleischer Franz", "police": "Inspektor Kasche"}[id]
 		if sn != null:
 			var door_local := Vector3(2.0, 0.0, 3.35) if id == "butcher" else (Vector3(0.0, 0.0, 2.5) if id == "gun" else (Vector3(0, 0, 12.2) if id == "super" else Vector3(0, 0, 10.5)))
@@ -607,7 +612,7 @@ func _build_props() -> void:
 		var gas_door := Vector3(shop_p.x - side.x * 3.6, 0, shop_p.z - side.y * 3.6)
 		gas_door.y = world.height_at(gas_door.x, gas_door.z)
 		_sign(gnode, "TANKSTELLE", Color(0.10, 0.45, 0.25), Vector3(shop_p.x - side.x * 3.1, gas_door.y + 3.8, shop_p.z - side.y * 3.1), atan2(-side.x, -side.y), 7.0)
-		_npc(gnode, "Tankwart Dejan", gas_door, atan2(-side.x, -side.y), {shirt = Color(0.1, 0.45, 0.25), hat = "cap", hat_color = Color(0.1, 0.4, 0.2)})
+		_npc(gnode, "Tankwart Dejan", gas_door, atan2(-side.x, -side.y), {model_path = "res://assets/characters/modular/men_casual_hoodie.gltf"})
 		I.add(gas_door, 3.0, "Tankstelle (Shop)", func(): game.open_shop("gas"))
 		var gsm: Vector3 = gas_door + Vector3(gas.dir.x, 0, gas.dir.y) * 2.2
 		_slot_machine(Vector3(gsm.x, world.height_at(gsm.x, gsm.z), gsm.z))
@@ -672,7 +677,7 @@ func _build_props() -> void:
 		var np2 := Vector2(cp3.x, cp3.z) + to_camp * 6.5 + Vector2(-to_camp.y, to_camp.x) * 2.5
 		var np := Vector3(np2.x, world.height_at(np2.x, np2.y), np2.y)
 		var nyaw := atan2(to_camp.x, to_camp.y)
-		_npc(self, "Nolte", np, nyaw, {shirt = Color(0.42, 0.28, 0.18), pants = Color(0.22, 0.24, 0.26), hat = "hunter", hat_color = Color(0.28, 0.22, 0.15)})
+		_npc(self, "Nolte", np, nyaw, {model_path = "res://assets/characters/modular/men_adventurer.gltf", hide_nodes = ["Backpack"], mat_colors = {"Green": Color(0.32, 0.20, 0.12), "LightGreen": Color(0.40, 0.26, 0.16)}})
 
 	# Schlafende Physik-Requisiten (Kisten & Fässer) rund um Werkstatt & Hub (0 FPS im Ruhezustand)
 	_build_knockable_village_props()
@@ -725,7 +730,8 @@ func _setup_gas_station_node(I: Interactions, gas_sn: Node3D, is_primary: bool) 
 	dl.add_to_group("night_light")
 	gas_sn.add_child(dl)
 	var npc_name := "Tankwart Dejan" if is_primary else "Tankwart Willy"
-	_npc_local(gas_sn, npc_name, gas_door_local, 0.0, {shirt = Color(0.1, 0.45, 0.25), hat = "cap", hat_color = Color(0.1, 0.4, 0.2)})
+	var gas_outfit := {model_path = "res://assets/characters/modular/men_casual_hoodie.gltf"} if is_primary else {model_path = "res://assets/characters/modular/men_beach.gltf"}
+	_npc_local(gas_sn, npc_name, gas_door_local, 0.0, gas_outfit)
 	I.add(gas_door_local, 3.5 * s, "Tankstelle (Shop)", func(): game.open_shop("gas"), null, gas_sn)
 	_slot_machine_local(gas_sn, Vector3(-9.5, 3.87, -14.2) * s)
 	if is_primary:

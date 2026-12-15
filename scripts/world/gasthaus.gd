@@ -230,7 +230,7 @@ func _furnish(hx: float, hz: float) -> void:
 		for k in 12:
 			Placeables.cyl(self, 0.05, 0.3, Vector3(bx - 1.7 + (k % 6) * 0.68, 1.65 + (k / 6) * 0.6, -hz + 0.4), Color.from_hsv(0.05 + k * 0.04, 0.55, 0.55))
 	if I != null:
-		var bibi := Npc.new("Wirtin Bibi", {shirt = Color(0.95, 0.95, 0.92), pants = Color(0.15, 0.35, 0.2), hat = "none"})
+		var bibi := Npc.new("Wirtin Bibi", {model_path = "res://assets/characters/modular/women_formal.gltf"})
 		add_child(bibi)
 		bibi.position = Vector3(bx, 0.15, bz - 0.2)
 		I.add(Vector3(bx, 1.0, bz + 1.2), 2.8, "Schank: Wirtin Bibi", func(): game.open_shop("pub"), null, self)
@@ -267,13 +267,16 @@ func _furnish(hx: float, hz: float) -> void:
 	plate.position = st + Vector3(0, 1.25, 0)
 	plate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(plate)
-	var guests := [["Hubert", Color(0.35, 0.3, 0.25), "hunter"], ["Otto vom Berg", Color(0.6, 0.25, 0.2), "cap"]]
+	var guests := [
+		["Hubert", {model_path = "res://assets/characters/modular/men_adventurer.gltf"}],
+		["Otto vom Berg", {model_path = "res://assets/characters/modular/men_farmer.gltf"}],
+	]
 	for k in guests.size():
 		var a := TAU * k / float(guests.size()) + 0.4
-		var pos := st + Vector3(cos(a) * 1.4, -0.45, sin(a) * 1.4)
+		var pos := st + Vector3(cos(a) * 1.4, -0.57, sin(a) * 1.4)
 		_box(Vector3(0.45, 0.45, 0.45), st + Vector3(cos(a) * 1.4, 0.07, sin(a) * 1.4), Placeables.DARK_WOOD)
 		if I != null:
-			var g := SittingNpc.new(guests[k][0], {shirt = guests[k][1], hat = guests[k][2], hat_color = Color(0.25, 0.32, 0.2)})
+			var g := SittingNpc.new(guests[k][0], guests[k][1])
 			add_child(g)
 			g.position = pos
 			g.rotation.y = atan2(st.x - pos.x, st.z - pos.z)
