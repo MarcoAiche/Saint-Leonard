@@ -21,6 +21,7 @@ func _init() -> void:
 		_test_save_manager_backup_rotation(tmp_root)
 		_test_save_manager_split_profiles(tmp_root)
 		_test_save_manager_player_uid(tmp_root)
+		_test_bug_reporter(tmp_root)
 		_save_mgr.call("remove_dir_recursive", tmp_root)
 	_test_ownership_rules()
 	_test_economy_rules()
@@ -173,6 +174,50 @@ func _test_save_manager_player_uid(tmp_root: String) -> void:
 	var uid2: String = str(_save_mgr.call("load_or_create_player_uid", profile_path))
 	_assert_eq(uid1.length(), 24, "player_uid has 24 hex characters")
 	_assert_eq(uid1, uid2, "player_uid persists identically across calls")
+
+
+func _test_bug_reporter(tmp_root: String) -> void:
+	var br: GDScript = ResourceLoader.load("res://scripts/core/bug_reporter.gd", "", ResourceLoader.CACHE_MODE_IGNORE) as GDScript
+	_assert_true(br != null, "bug_reporter.gd loads standalone as GDScript")
+	if br == null:
+		return
+	var meta: Dictionary = {
+		"timestamp": "2026-12-22T22:30:00",
+		"version": "0.9",
+		"mode": "client",
+		"player": "Simon",
+		"day": 2,
+		"clock": "14:15",
+		"weather": "clear",
+		"pos": Vector3(12.5, 45.0, -8.2),
+		"money": 1250,
+		"fps": 60,
+	}
+	var line1: String = str(br.call("format_entry", meta, "Zeile 1\nZeile 2\r\n  Ende"))
+	_assert_true(line1.begins_with("- [ ] `[2026-12-22T22:30:00 | v0.9 | client | Simon | Tag 2 14:15 | clear | Pos (12.5, 45.0, -8.2) | €1250 | 60 FPS]`"), "BugReporter.format_entry formats metadata header")
+	_assert_true(not line1.contains("\n") and not line1.contains("\r"), "BugReporter.format_entry flattens newlines")
+	_assert_true(line1.ends_with("Zeile 1 Zeile 2   Ende"), "BugReporter.format_entry preserves message text")
+
+	var report_path: String = tmp_root.path_join("bugs/bug_reports.md")
+	var legacy_path: String = tmp_root.path_join("bugs/legacy.log")
+	var line2: String = str(br.call("format_entry", meta, "Zweiter Fehler"))
+	_assert_true(bool(br.call("append_report", report_path, line1)), "BugReporter.append_report creates report file")
+	_assert_true(bool(br.call("append_report", report_path, line2)), "BugReporter.append_report appends second report")
+	var content: String = FileAccess.get_file_as_string(report_path)
+	_assert_true(content.begins_with("# Saint Leonard — Gemeldete Fehler\n\n"), "BugReporter.append_report writes markdown header")
+	var entries: Array = br.call("read_entries", report_path, legacy_path)
+	_assert_eq(entries.size(), 2, "BugReporter.read_entries returns both saved entries")
+	_assert_eq(str(entries[0]), line1, "BugReporter.read_entries preserves first entry")
+	_assert_eq(str(entries[1]), line2, "BugReporter.read_entries preserves second entry")
+
+	var lf: FileAccess = FileAccess.open(legacy_path, FileAccess.WRITE)
+	lf.store_string("Legacy line A\n\nLegacy line B\n")
+	lf.close()
+	var fallback_entries: Array = br.call("read_entries", tmp_root.path_join("bugs/missing.md"), legacy_path)
+	_assert_eq(fallback_entries.size(), 2, "BugReporter.read_entries falls back to legacy log when primary missing")
+
+	var pm_src: String = FileAccess.get_file_as_string("res://scripts/ui/pause_menu.gd")
+	_assert_true(not pm_src.contains("/Users/"), "pause_menu.gd contains no hardcoded /Users/ path")
 
 
 func _test_ownership_rules() -> void:

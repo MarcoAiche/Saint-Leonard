@@ -125,11 +125,15 @@
 - [x] **Night lighting (`COUSIN_BACKLOG.md` #5):** expanded village street lamps (`6 → 12` along main road, shadow-free & distance-faded), gas station canopy/shop lights, house door & window lights.
 - [x] **Snus (#30):** consumable sold at supermarket & gas station (`15` per tin, `120 s` steady hand + `+30` stamina, no coughing, 3+ stack dizziness).
 - [x] **Important NPC €1,000 penalty (#25):** bullet-only layer-32 hitbox on named NPCs (Hubert, Wirtin Bibi, Tschauli, etc.), server-validated `Net.report_npc_penalty` + heat increase.
-- [ ] **Gameplay depth (remaining):** moonshine 10-l vat/tarp polish (#24), weapon progression (#20).
+- [x] **Moonshine tarp toggle (#24):** tailgate toggle for `truck.tarp_on` (persisted in `GameState.truck["tarp"]`, restored on load & vehicle switch). *(10-l vat polish remains if desired.)*
+- [ ] **Gameplay depth (remaining):** weapon progression (#20).
 - [x] **Realistic distant gunshot/explosion audio (#26):** speed-of-sound propagation delay, distance low-pass cutoff, double valley echo, spatialized bazooka blasts (`scripts/audio/distant_audio.gd`, `sfx.gd`, `game.gd`).
 - [x] **Real mono MP3 sound pack (29 clips, ~328 KB):** weapons, cannon, explosions, distant echo, surface-aware footsteps (`grass`, `asphalt`, `wood`, `dirt`), cough, gulp, burp, thump, car door, repair clank, police siren (`assets/audio/{weapons,player,vehicles}/`, raw pack archived outside repo). *(Still synthesized: horn, reload, campfire, rain, deer call.)*
 - [x] **Spawn-under-car fix:** save safe beside-the-door exit position when quitting in a vehicle + overlap safety check on spawn (`scripts/game.gd`).
-- [ ] **UI/UX polish (#16)** & in-game **"Fehler melden" button** (#19).
+- [x] **In-game "Fehler melden" + "Ordner öffnen" (#19):** cross-platform `scripts/core/bug_reporter.gd` writes `user://bug_reports.md` with version/mode/player/pos/FPS metadata (removed hardcoded Mac path), plus pause-menu `"Ordner öffnen"` button.
+- [x] **HUD buff indicator:** active `Snus` / `Kippe` countdown pill next to BAC indicator.
+- [x] **Server `--quit_after` save summary fix (#27):** updated `debug_tools.gd` to read split `world_save.json` + `players/*.json` via `SaveManager`.
+- [ ] **UI/UX polish (#16).**
 - [ ] *(Backlog / optional)* True `PhysicalBone3D` ragdoll once animal rigs have scale `1.0` applied (`COUSIN_BACKLOG.md` #1).
 - [ ] *(Backlog / optional)* Proximity voice chat attenuation + toggleable group channel switch.
 

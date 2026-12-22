@@ -612,6 +612,9 @@ func _start_game() -> void:
 	interactions.add(Vector3(0, 0.5, 0), 3.2, "Fahrzeug aufstellen [E]", func(): car.respawn_safe(fb_car_pos, fb_car_yaw), func(): seat == "" and car.global_basis.y.y < 0.65, car)
 	interactions.add(Vector3(0, 0.9, 1.4), 2.2, "Werkzeugkoffer benutzen (-50% Schaden)", func(): use_repair_kit(), func(): return seat == "" and RepairLogic.needs_repair(float(GameState.truck.get("damage", 0.0))) and GameState.has("repair_kit"), car)
 	interactions.add(Vector3(0, 0.9, 1.8), 2.0, func(): return "Fahrzeug-Schloss: %s" % Ownership.lock_label(GameState.vehicle_lock_mode), func(): _cycle_vehicle_lock(), func(): return seat == "", car)
+	if not car.get_cargo_slots().is_empty():
+		car.set_tarp(bool(GameState.truck.get("tarp", false)))
+	interactions.add(Vector3(0, 0.9, -2.6), 2.2, func(): return "Ladeflächen-Plane abnehmen" if car.tarp_on else "Ladeflächen-Plane überziehen", func(): _toggle_tarp(car), func(): return seat == "" and not car.get_cargo_slots().is_empty(), car)
 	refresh_parked_trucks()
 
 	rig = CameraRig.new()
@@ -1653,6 +1656,13 @@ func _toggle_straps(v: Node3D) -> void:
 	hud.toast("Ladung festgezurrt" if v.strapped else "Gurte gelöst", 1.5)
 
 
+func _toggle_tarp(v: Truck) -> void:
+	v.set_tarp(not v.tarp_on)
+	GameState.truck["tarp"] = v.tarp_on
+	Sfx.play_3d(v, Sfx.click(), -4.0, 0.75)
+	hud.toast("Ladeflächen-Plane übergezogen (Schmuggel verdeckt)" if v.tarp_on else "Ladeflächen-Plane abgenommen", 2.0)
+
+
 func on_bought(item: String, _shop: String) -> void:
 	missions.event("bought", {id = item})
 
@@ -1720,6 +1730,7 @@ func switch_active_vehicle(vid: String, spawn_pos := Vector3.INF, spawn_yaw := 0
 			GameState.truck.damage = 0.0
 			car.broken = false
 	car.rebuild()
+	car.set_tarp(bool(GameState.truck.get("tarp", false)) and not car.get_cargo_slots().is_empty())
 	if spawn_pos.is_finite():
 		car.place_at(spawn_pos, Vector3(sin(spawn_yaw), 0.0, cos(spawn_yaw)))
 	else:
