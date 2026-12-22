@@ -223,23 +223,44 @@ static func play_3d(parent: Node3D, stream: AudioStream, volume_db := 0.0, pitch
 	p.play()
 
 
-## Spielt je nach Kamera-Distanz den Nah- oder dumpferen Fern-Sound mit größerer Reichweite ab.
-static func play_3d_distance(parent: Node3D, near_stream: AudioStream, distant_stream: AudioStream, volume_db := 0.0, pitch := 1.0, max_dist := 320.0, far_threshold := 65.0) -> void:
+## Spielt je nach Kamera-Distanz den Nah- oder dumpferen Fern-Sound mit Schalllaufzeit und Tiefpass ab.
+static func play_3d_distance(parent: Node3D, near_stream: AudioStream, distant_stream: AudioStream, volume_db := 0.0, pitch := 1.0, max_dist := DistantAudio.SHOT_MAX_DIST, far_threshold := DistantAudio.SHOT_FAR_THRESHOLD) -> void:
 	var cam := parent.get_viewport().get_camera_3d() if parent.is_inside_tree() else null
 	var dist := cam.global_position.distance_to(parent.global_position) if cam else 0.0
+	if not DistantAudio.is_audible(dist, max_dist):
+		return
 	var is_far := dist > far_threshold and distant_stream != null
 	var p := AudioStreamPlayer3D.new()
 	p.stream = distant_stream if is_far else near_stream
 	p.volume_db = volume_db
 	p.pitch_scale = pitch * (0.92 if is_far else 1.0)
 	p.bus = &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
-	p.unit_size = 28.0 if is_far else 12.0
+	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	p.unit_size = 55.0 if is_far else 14.0
 	p.max_distance = max_dist
-	p.attenuation_filter_cutoff_hz = 1600.0 if is_far else 3200.0
+	p.attenuation_filter_cutoff_hz = DistantAudio.lowpass_hz(dist, far_threshold, max_dist)
 	p.attenuation_filter_db = -18.0 if is_far else -12.0
 	parent.add_child(p)
 	p.finished.connect(p.queue_free)
-	p.play()
+	var delay := DistantAudio.propagation_delay(dist)
+	if delay > 0.02 and DisplayServer.get_name() != "headless" and parent.is_inside_tree():
+		parent.get_tree().create_timer(delay).timeout.connect(func():
+			if is_instance_valid(p):
+				p.play())
+	else:
+		p.play()
+
+
+## Vorwärmen häufiger Sounds beim Start, damit der erste Schuss/Knall nicht ruckelt.
+static func prewarm() -> void:
+	footstep()
+	door()
+	horn()
+	click()
+	gunshot()
+	gunshot_distant()
+	explosion()
+	explosion_distant()
 
 
 ## Differenziertes Waffen-Audio je Waffentyp
@@ -389,11 +410,11 @@ static func explosion() -> AudioStreamWAV:
 	return _cache["boom"]
 
 
-## Ferner Schuss: tiefpassgefilterter Knall mit langem Tal-Nachhall
+## Ferner Schuss: tiefpassgefilterter Knall mit doppeltem Tal-Nachhall
 static func gunshot_distant() -> AudioStreamWAV:
 	if _cache.has("shot_far"):
 		return _cache["shot_far"]
-	var n := int(RATE * 0.95)
+	var n := int(RATE * 1.35)
 	var s := PackedFloat32Array()
 	s.resize(n)
 	var rng := RandomNumberGenerator.new()
@@ -403,8 +424,9 @@ static func gunshot_distant() -> AudioStreamWAV:
 		var t := float(i) / RATE
 		lp += (rng.randf_range(-1, 1) - lp) * 0.045
 		var crack := lp * 2.2 * exp(-t * 9.0)
-		var echo := lp * 0.85 * exp(-maxf(0.0, t - 0.14) * 3.8) if t > 0.14 else 0.0
-		s[i] = clampf((crack + echo) * minf(1.0, t * 80.0), -1.0, 1.0)
+		var echo1 := lp * 0.85 * exp(-maxf(0.0, t - 0.14) * 3.8) if t > 0.14 else 0.0
+		var echo2 := lp * 0.45 * exp(-maxf(0.0, t - 0.38) * 3.2) if t > 0.38 else 0.0
+		s[i] = clampf((crack + echo1 + echo2) * minf(1.0, t * 80.0), -1.0, 1.0)
 	_cache["shot_far"] = _wav(s)
 	return _cache["shot_far"]
 

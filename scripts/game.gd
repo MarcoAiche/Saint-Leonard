@@ -62,6 +62,8 @@ var _dead := false
 var _death_t := 0.0
 var carrying_friend_id := 0
 var _carry_friend_sync_t := 0.0
+var _interact_t := 0.0
+var _cached_prompt := ""
 
 
 func _ready() -> void:
@@ -93,6 +95,9 @@ func _ready() -> void:
 	if Net.is_dedicated():
 		_start_dedicated()
 		return
+	if DisplayServer.get_name() != "headless":
+		Sfx.prewarm()
+	_apply_overlay_culling()
 	hud = Hud.new()
 	add_child(hud)
 	hud.visible = false
@@ -593,6 +598,14 @@ func _start_game() -> void:
 			GameState.truck["paint"] = int(my_wv.get("paint", 0))
 	car.global_transform = world.find_safe_spawn_transform(tr_pos, tr_yaw, fb_car_pos, fb_car_yaw, 1.2, [car.get_rid()])
 	car.reset_physics_interpolation()
+	# Spawn-Sicherheitsabstand: niemals unter oder in Pickup/ATV spawnen (alte Saves!)
+	for veh in [car, atv]:
+		if veh != null and is_instance_valid(veh) and player.global_position.distance_to(veh.global_position) < 2.6:
+			var clear_p: Vector3 = veh.global_position + veh.global_basis.x * 2.8
+			clear_p.y = maxf(world.height_at(clear_p.x, clear_p.z), veh.global_position.y - 0.5) + 0.35
+			player.global_position = clear_p
+			player.reset_physics_interpolation()
+			break
 	if not car.has_meta("_cargo_lost_connected"):
 		car.set_meta("_cargo_lost_connected", true)
 		car.cargo_lost.connect(func(_n): hud.toast("Ladung verloren! (Spanngurte im Bauhaus)", 3.0))
@@ -860,7 +873,13 @@ func _select_slot(s: String, label: String) -> void:
 
 func _sync_state_for_save() -> void:
 	if player and is_instance_valid(player):
-		GameState.player_pos = seat_truck.global_position if seat_truck and is_instance_valid(seat_truck) else player.global_position
+		if seat != "" and seat_truck != null and is_instance_valid(seat_truck):
+			var exit_side := -1.0 if seat == "passenger" else 1.0
+			var safe_p := seat_truck.global_position + seat_truck.global_basis.x * 2.6 * exit_side
+			safe_p.y = maxf(world.height_at(safe_p.x, safe_p.z), seat_truck.global_position.y - 0.5) + 0.35
+			GameState.player_pos = safe_p
+		else:
+			GameState.player_pos = player.global_position
 		GameState.player_rot_y = rig.yaw if rig and is_instance_valid(rig) else atan2(-player.facing.x, -player.facing.z)
 	var vs := {}
 	if car and is_instance_valid(car):
@@ -2642,6 +2661,8 @@ func _fire_cannon(n: Node3D) -> void:
 func _update_cannon_lasers() -> void:
 	var space := get_world_3d().direct_space_state
 	var targets := get_tree().get_nodes_in_group("cannon")
+	if targets.is_empty():
+		return
 	for node in targets:
 		if not (node is Node3D) or not is_instance_valid(node):
 			continue
@@ -2656,9 +2677,14 @@ func _update_cannon_lasers() -> void:
 		var muzzle := c.to_global(Vector3(0.0, 0.58, start_z))
 		var dir := c.global_transform.basis.z.normalized()
 		var q := PhysicsRayQueryParameters3D.create(muzzle, muzzle + dir * 250.0, 1 | 4 | 8 | 16)
-		var exclude_rids: Array[RID] = []
-		for ch in c.find_children("*", "CollisionObject3D", true, false):
-			exclude_rids.append((ch as CollisionObject3D).get_rid())
+		var exclude_rids: Array[RID]
+		if c.has_meta("_laser_exclude_rids"):
+			exclude_rids = c.get_meta("_laser_exclude_rids")
+		else:
+			exclude_rids = []
+			for ch in c.find_children("*", "CollisionObject3D", true, false):
+				exclude_rids.append((ch as CollisionObject3D).get_rid())
+			c.set_meta("_laser_exclude_rids", exclude_rids)
 		q.exclude = exclude_rids
 		var hit := space.intersect_ray(q)
 		var dist := muzzle.distance_to(hit.position) if hit else 250.0
@@ -2671,7 +2697,15 @@ func _update_cannon_lasers() -> void:
 
 
 func _bazooka_blast(pos: Vector3, scale_mult: float = 1.0, base_dmg: float = 550.0, direct_target: Animal = null) -> void:
-	Sfx.play_3d(self, Sfx.explosion(), 6.0 + (3.0 if scale_mult > 1.2 else 0.0), 0.72 if scale_mult > 1.2 else 0.85)
+	var sfx_node := Node3D.new()
+	add_child(sfx_node)
+	sfx_node.global_position = pos
+	Sfx.play_3d_distance(sfx_node, Sfx.explosion(), Sfx.explosion_distant(), 6.0 + (3.0 if scale_mult > 1.2 else 0.0), 0.72 if scale_mult > 1.2 else 0.85, DistantAudio.BOOM_MAX_DIST, DistantAudio.BOOM_FAR_THRESHOLD)
+	get_tree().create_timer(6.5).timeout.connect(func():
+		if is_instance_valid(sfx_node):
+			sfx_node.queue_free())
+	if Net.connected_ok():
+		Net.fx("boom", pos)
 	if rig:
 		rig.shake(1.8 * scale_mult)
 	# Feuerball & Rauch-GPUParticles3D (One-Shot mit sauberem Cleanup)
@@ -2974,7 +3008,11 @@ func _process(delta: float) -> void:
 			_aiming_cannon.rotation.x = clampf(-rig.pitch, -0.45, 0.35)
 			hud.set_prompt("Kanone bedienen: [LMB] Abfeuern  |  [G] Abbauen  |  [F] / [RMB] Verlassen")
 	else:
-		hud.set_prompt(_update_interaction() if player.passed_out <= 0.0 else "")
+		_interact_t -= delta
+		if _interact_t <= 0.0:
+			_interact_t = 0.08
+			_cached_prompt = _update_interaction() if player.passed_out <= 0.0 else ""
+		hud.set_prompt(_cached_prompt)
 	_update_cannon_lasers()
 	_process_harvest(delta)
 
@@ -2982,10 +3020,12 @@ func _process(delta: float) -> void:
 	var pos2 := Vector2(focus.global_position.x, focus.global_position.z)
 	_update_ambience(pos2, delta)
 	var head: Vector3 = seat_truck.global_basis.z if seat != "" else player.facing
-	for m in [hud.minimap, hud.big_map]:
-		m.player_pos = pos2
-		m.heading = Vector2(head.x, head.z)
+	hud.minimap.player_pos = pos2
+	hud.minimap.heading = Vector2(head.x, head.z)
 	hud.minimap.center = pos2
+	if hud.map_open():
+		hud.big_map.player_pos = pos2
+		hud.big_map.heading = Vector2(head.x, head.z)
 	_place_timer -= delta
 	if _place_timer <= 0.0:
 		var other_m := _other_markers()
@@ -3143,7 +3183,7 @@ func on_fx(kind: String, pos: Vector3) -> void:
 	n.global_position = pos
 	match kind:
 		"shot":
-			Sfx.play_3d_distance(n, Sfx.gunshot(), Sfx.gunshot_distant(), 4.0, randf_range(0.95, 1.05))
+			Sfx.play_3d_distance(n, Sfx.gunshot(), Sfx.gunshot_distant(), 4.0, randf_range(0.95, 1.05), DistantAudio.SHOT_MAX_DIST, DistantAudio.SHOT_FAR_THRESHOLD)
 			Animal.notify_gunshot(get_tree(), pos, pos, 100.0, 100.0, null)
 			var flash := OmniLight3D.new()
 			flash.light_color = Color(1.0, 0.8, 0.4)
@@ -3156,7 +3196,7 @@ func on_fx(kind: String, pos: Vector3) -> void:
 		"burp":
 			Sfx.play_3d(n, Sfx.burp(), 2.0)
 		"boom":
-			Sfx.play_3d_distance(n, Sfx.explosion(), Sfx.explosion_distant(), 10.0, 1.0, 420.0, 80.0)
+			Sfx.play_3d_distance(n, Sfx.explosion(), Sfx.explosion_distant(), 10.0, 1.0, DistantAudio.BOOM_MAX_DIST, DistantAudio.BOOM_FAR_THRESHOLD)
 			var light := OmniLight3D.new()
 			light.light_color = Color(1, 0.6, 0.2)
 			light.omni_range = 30.0
@@ -3166,7 +3206,7 @@ func on_fx(kind: String, pos: Vector3) -> void:
 			if player.global_position.distance_to(pos) < 8.0:
 				GameState.damage(30.0)
 				player.knockdown(2.0, "BUMM!")
-	get_tree().create_timer(4.0).timeout.connect(func():
+	get_tree().create_timer(6.5).timeout.connect(func():
 		if is_instance_valid(n):
 			n.queue_free())
 
@@ -3311,6 +3351,32 @@ func on_remote_truck(id: int, xf: Transform3D, vel: Vector3, look: Dictionary) -
 	if tr.get_meta("cargo", "") != cargo_key:
 		tr.set_meta("cargo", cargo_key)
 		tr.show_remote_cargo(look.get("cargo", []))
+
+
+## Distanz-Culling & Schatten-Budget für manuell platzierte Overlay-Props (kein World-Bake nötig).
+func _apply_overlay_culling() -> void:
+	var overlays := get_node_or_null("WorldOverlays")
+	if overlays == null:
+		return
+	var culled := 0
+	for node in overlays.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null or mi.visibility_range_end > 0.0:
+			continue
+		var s := mi.global_transform.basis.get_scale()
+		var sz := mi.get_aabb().size * Vector3(absf(s.x), absf(s.y), absf(s.z))
+		var max_dim := maxf(sz.x, maxf(sz.y, sz.z))
+		if max_dim < 2.2:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visibility_range_end = 180.0
+		elif max_dim < 12.0:
+			mi.visibility_range_end = 340.0
+		else:
+			mi.visibility_range_end = 680.0
+		mi.visibility_range_end_margin = 40.0
+		culled += 1
+	if culled > 0:
+		print("  Overlay-Culling aktiv: %d Meshes" % culled)
 
 
 func _on_player_left(id: int) -> void:

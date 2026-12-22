@@ -72,7 +72,9 @@ func _process(delta: float) -> void:
 	var sun_col := Color(1.0, 0.96, 0.88).lerp(Color(1.0, 0.62, 0.35), low_sun)
 	sun.light_color = sun_col.lerp(Color(0.55, 0.65, 0.9), night)
 	sun.light_energy = lerpf(0.26, 1.25, daylight) * (1.0 - _cloud * 0.55)
-	sun.shadow_enabled = daylight > 0.05 and int(Settings.get_v("shadows")) > 0
+	var sh_lvl := int(Settings.get_v("shadows"))
+	sun.shadow_enabled = daylight > 0.05 and sh_lvl > 0
+	sun.directional_shadow_max_distance = 180.0 if sh_lvl >= 2 else 120.0
 	var top_day := Color(0.231373, 0.556863, 0.952941).lerp(Color(0.55, 0.58, 0.62), _cloud)
 	var hor_day := Color(0.545098, 0.784314, 1.0).lerp(Color(0.70, 0.72, 0.74), _cloud).lerp(Color(1.0, 0.70, 0.45), low_sun * 0.7)
 	var top_night := Color(0.03, 0.05, 0.12)

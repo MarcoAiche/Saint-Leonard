@@ -120,10 +120,12 @@
   - Road smoothing & terrain carving + agricultural fields/farmland.
   - Optional Villach map expansion (#17) merged *before* baking.
   - Investigate riverbeds/bridges approach (`docs/COUSIN_BACKLOG.md` #2).
-- [ ] **FPS Optimization (`40 → 60 FPS`):** profile with `F3` / Godot profiler; apply frustum/visibility culling and distance throttling to heavy props/foliage/animals.
+- [x] **FPS Optimization (`40 → 60 FPS` — pass 1, #29):** overlay distance/shadow culling (`_apply_overlay_culling`), `Sfx.prewarm()`, throttled interaction prompt (~12 Hz), cached cannon laser exclude RIDs, skip hidden `big_map` updates, tightened `directional_shadow_max_distance` (`120 m` / `180 m`). *(Re-check `F3` FPS with friends during Gate 1.)*
 - [ ] **3D Assets (#10):** drop in `caravan_big.glb` (replacing placeholder at `300.3, 1536.3`), Bazooka/Cannon `.glb`, casino assets; track every external asset's license (source, license, author, credit needed).
 - [ ] **Night lighting (`COUSIN_BACKLOG.md` #5):** clean village street lamps, gas station canopy/shop lights, house door & window lights.
-- [ ] **Gameplay depth:** NPCs Hubert & Bibi (#25), moonshine 10-l vat/tarp polish (#24), distant gunshot/explosion audio (#26), weapon progression (#20).
+- [ ] **Gameplay depth:** NPCs Hubert & Bibi (#25), moonshine 10-l vat/tarp polish (#24), weapon progression (#20), Snus (#30).
+- [x] **Realistic distant gunshot/explosion audio (#26):** speed-of-sound propagation delay, distance low-pass cutoff, double valley echo, spatialized bazooka blasts (`scripts/audio/distant_audio.gd`, `sfx.gd`, `game.gd`).
+- [x] **Spawn-under-car fix:** save safe beside-the-door exit position when quitting in a vehicle + overlap safety check on spawn (`scripts/game.gd`).
 - [ ] **UI/UX polish (#16)** & in-game **"Fehler melden" button** (#19).
 - [ ] *(Backlog / optional)* True `PhysicalBone3D` ragdoll once animal rigs have scale `1.0` applied (`COUSIN_BACKLOG.md` #1).
 - [ ] *(Backlog / optional)* Proximity voice chat attenuation + toggleable group channel switch.

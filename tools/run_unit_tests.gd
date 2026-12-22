@@ -25,6 +25,7 @@ func _init() -> void:
 	_test_ownership_rules()
 	_test_economy_rules()
 	_test_repair_logic()
+	_test_distant_audio()
 	_test_game_state_constants()
 	print("UNIT TESTS FERTIG: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -281,6 +282,22 @@ func _test_repair_logic() -> void:
 		_assert_true(bool((eco.call("validate_buy", 200, "repair_kit", "gas", 1) as Dictionary).get("ok", false)), "repair_kit allowed at gas station")
 		_assert_true(bool((eco.call("validate_buy", 200, "repair_kit", "bauhaus", 1) as Dictionary).get("ok", false)), "repair_kit allowed at bauhaus")
 		_assert_true(not bool((eco.call("validate_buy", 200, "repair_kit", "gun", 1) as Dictionary).get("ok", false)), "repair_kit rejected at gun shop")
+
+
+func _test_distant_audio() -> void:
+	var da: GDScript = ResourceLoader.load("res://scripts/audio/distant_audio.gd", "", ResourceLoader.CACHE_MODE_IGNORE) as GDScript
+	_assert_true(da != null, "distant_audio.gd loads standalone as GDScript")
+	if da == null:
+		return
+	_assert_eq(float(da.call("propagation_delay", 10.0)), 0.0, "propagation_delay instant below min dist")
+	_assert_true(absf(float(da.call("propagation_delay", 343.0)) - 1.0) < 0.01, "propagation_delay 343m ~= 1.0s")
+	_assert_eq(float(da.call("propagation_delay", 2000.0)), 2.5, "propagation_delay clamps at 2.5s")
+	_assert_eq(float(da.call("lowpass_hz", 20.0, 75.0, 850.0)), 3200.0, "lowpass_hz bright when close")
+	_assert_eq(float(da.call("lowpass_hz", 850.0, 75.0, 850.0)), 650.0, "lowpass_hz muffled at max_dist")
+	var mid_hz: float = float(da.call("lowpass_hz", 462.5, 75.0, 850.0))
+	_assert_true(mid_hz > 650.0 and mid_hz < 1800.0, "lowpass_hz interpolates smoothly in midground")
+	_assert_true(bool(da.call("is_audible", 800.0, 850.0)), "is_audible true inside max_dist")
+	_assert_true(not bool(da.call("is_audible", 900.0, 850.0)), "is_audible false outside max_dist")
 
 
 func _test_game_state_constants() -> void:
