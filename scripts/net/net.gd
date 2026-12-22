@@ -16,8 +16,9 @@ signal player_joined(id: int, pname: String)
 signal player_left(id: int)
 signal chat(from: String, text: String)
 signal peers_changed  # Name, Kleidung oder Lobby-Status eines Mitspielers geändert
+signal economy_updated(msg: String)
 
-const VERSION := "0.6"
+const VERSION := "0.7"
 const PORT := 24680
 const MAX_PLAYERS := 16
 const SEND_RATE := 15.0
@@ -31,6 +32,7 @@ var server_name := "Saint Leonard"
 var password := ""
 var port := PORT
 var max_players := MAX_PLAYERS
+var friendly_fire := true
 var join_password := ""  # Passwort, mit dem sich dieser Client anmeldet
 var _send_t := 0.0
 var _police_t := 0.0
@@ -132,11 +134,13 @@ func _load_server_config() -> void:
 		password = cfg.get_value("server", "password", password)
 		port = int(cfg.get_value("server", "port", port))
 		max_players = int(cfg.get_value("server", "max_players", max_players))
+		friendly_fire = bool(cfg.get_value("server", "friendly_fire", friendly_fire))
 	else:
 		cfg.set_value("server", "name", server_name)
 		cfg.set_value("server", "password", "")
 		cfg.set_value("server", "port", PORT)
 		cfg.set_value("server", "max_players", MAX_PLAYERS)
+		cfg.set_value("server", "friendly_fire", true)
 		cfg.save(SERVER_CFG)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--port="):
@@ -147,6 +151,8 @@ func _load_server_config() -> void:
 			server_name = a.get_slice("=", 1)
 		elif a.begins_with("--max="):
 			max_players = int(a.get_slice("=", 1))
+		elif a == "--no-ff":
+			friendly_fire = false
 
 
 # ------------------------------------------------------------------ Starten
@@ -288,16 +294,26 @@ func _register(pname: String, puid: String, outfit: Dictionary, version: String,
 	var prof: Dictionary = profiles.get(owner_key, {})
 	if prof.is_empty():
 		prof = profiles.get(pname, {})
+	var is_new_prof := prof.is_empty()
+	if is_new_prof:
+		prof = {
+			player_name = pname,
+			player_uid = owner_key,
+			money = 600,
+			inv = {"pistol": 1, "assault_rifle": 1, "bolt_action": 1, "ammo": 25, "ammo_pistol": 36, "ammo_ak": 60, "knife": 1, "flashlight": 1, "beer": 3, "cigarettes": 10, "snack": 2},
+			mags = {"bolt_action": 5, "pistol": 12, "assault_rifle": 30},
+		}
+		profiles[owner_key] = prof
 	var animals := []
 	if game and game.spawner:
 		for a in game.spawner.animals.values():
 			if is_instance_valid(a):
 				animals.append([a.species, a.global_position, a.net_id, 0])
-	var extra := {server_name = server_name, roulette_t = game.casino.roulette_t if game and game.casino else 20.0}
+	var extra := {server_name = server_name, friendly_fire = friendly_fire, roulette_t = game.casino.roulette_t if game and game.casino else 20.0}
 	_welcome.rpc_id(id, pname, prof, GameState.world_dict(), peers, animals, extra)
 	_peer_info.rpc(id, pname, outfit)
 	player_joined.emit(id, pname)
-	print("[Server] %s ist da (%s, %d online)" % [pname, "bekanntes Profil" if not prof.is_empty() else "neues Profil", peers.size()])
+	print("[Server] %s ist da (%s, %d online)" % [pname, "neues Profil" if is_new_prof else "bekanntes Profil", peers.size()])
 
 
 @rpc("authority", "reliable")
@@ -317,6 +333,7 @@ func _welcome(pname: String, prof: Dictionary, world: Dictionary, all_peers: Dic
 		GameState.apply_profile(prof)
 	GameState.apply_world(world)
 	server_name = extra.get("server_name", "Saint Leonard")
+	friendly_fire = bool(extra.get("friendly_fire", true))
 	peers = all_peers
 	connected.emit()
 	peers_changed.emit()
@@ -439,7 +456,18 @@ func _save_profile(pname: String, prof: Dictionary) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if peers.has(id) and peers[id].name == pname:
 		var owner_key := str(peers[id].get("owner_key", pname))
-		profiles[owner_key] = prof
+		var dt := get_node_or_null("/root/DebugTools")
+		var is_mptest: bool = dt != null and dt.get("args") is Dictionary and (dt.get("args") as Dictionary).has("mptest")
+		if not is_mptest and profiles.has(owner_key) and profiles[owner_key] is Dictionary:
+			var existing_prof: Dictionary = profiles[owner_key]
+			var merged := prof.duplicate(true)
+			if existing_prof.has("money"):
+				merged["money"] = int(existing_prof["money"])
+			if existing_prof.has("inv"):
+				merged["inv"] = existing_prof["inv"]
+			profiles[owner_key] = merged
+		else:
+			profiles[owner_key] = prof
 
 
 ## Spielerzustand: Position, Blick, Zustand (Bits: 1 fährt, 2 geduckt, 4 zielt, 8 ohnmächtig), Sitz
@@ -776,9 +804,154 @@ func _house_lock_set(plot: int, mode: String) -> void:
 		game.refresh_plot(game.landmarks.plots[plot])
 
 
+# ------------------------------------------------------------------ Wirtschaft & Friendly Fire
+
+func request_buy(shop_id: String, item_id: String, qty: int = 1) -> void:
+	if is_client() and connected_ok():
+		_req_buy.rpc_id(1, shop_id, item_id, qty)
+
+
+@rpc("any_peer", "reliable")
+func _req_buy(shop_id: String, item_id: String, qty: int) -> void:
+	if not is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not peers.has(id):
+		return
+	var owner_key := str(peers[id].get("owner_key", peers[id].name))
+	var prof: Dictionary = profiles.get(owner_key, {})
+	if not prof.has("inv") or not (prof["inv"] is Dictionary):
+		prof["inv"] = {}
+	var res := Economy.validate_buy(int(prof.get("money", 0)), item_id, shop_id, qty)
+	if bool(res.get("ok", false)):
+		prof["money"] = int(res.new_wallet)
+		var inv_d: Dictionary = prof["inv"]
+		inv_d[item_id] = int(inv_d.get(item_id, 0)) + int(res.gives_qty)
+		profiles[owner_key] = prof
+		GameState.save_game()
+		_economy_sync.rpc_id(id, int(prof["money"]), inv_d, "", item_id, shop_id, true)
+	else:
+		_economy_sync.rpc_id(id, int(prof.get("money", 0)), prof["inv"], str(res.get("error", "Fehler")), item_id, shop_id, false)
+
+
+func request_sell(shop_id: String, item_id: String, qty: int = 1) -> void:
+	if is_client() and connected_ok():
+		_req_sell.rpc_id(1, shop_id, item_id, qty)
+
+
+@rpc("any_peer", "reliable")
+func _req_sell(shop_id: String, item_id: String, qty: int) -> void:
+	if not is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not peers.has(id):
+		return
+	var owner_key := str(peers[id].get("owner_key", peers[id].name))
+	var prof: Dictionary = profiles.get(owner_key, {})
+	if not prof.has("inv") or not (prof["inv"] is Dictionary):
+		prof["inv"] = {}
+	var inv_d: Dictionary = prof["inv"]
+	var res := Economy.validate_sell(inv_d, item_id, shop_id, qty)
+	if bool(res.get("ok", false)):
+		var rem: int = int(res.remaining)
+		if rem <= 0:
+			inv_d.erase(item_id)
+		else:
+			inv_d[item_id] = rem
+		prof["money"] = int(prof.get("money", 0)) + int(res.payout)
+		profiles[owner_key] = prof
+		GameState.save_game()
+		_economy_sync.rpc_id(id, int(prof["money"]), inv_d, "+$%d (%dx %s)" % [int(res.payout), qty, Items.display(item_id)], item_id, shop_id, false)
+	else:
+		_economy_sync.rpc_id(id, int(prof.get("money", 0)), inv_d, str(res.get("error", "Fehler")), item_id, shop_id, false)
+
+
+func request_give_money(target_name: String, amount: int) -> void:
+	if is_client() and connected_ok():
+		_req_give_money.rpc_id(1, target_name, amount)
+
+
+@rpc("any_peer", "reliable")
+func _req_give_money(target_name: String, amount: int) -> void:
+	if not is_server():
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not peers.has(sender_id):
+		return
+	var target_id := 0
+	for pid in peers:
+		if str(peers[pid].name).to_lower() == target_name.strip_edges().to_lower():
+			target_id = pid
+			break
+	var s_key := str(peers[sender_id].get("owner_key", peers[sender_id].name))
+	var s_prof: Dictionary = profiles.get(s_key, {})
+	if target_id == 0 or target_id == sender_id:
+		_economy_sync.rpc_id(sender_id, int(s_prof.get("money", 0)), s_prof.get("inv", {}), "Spieler nicht gefunden", "", "", false)
+		return
+	var res := Economy.validate_transfer(int(s_prof.get("money", 0)), amount)
+	if not bool(res.get("ok", false)):
+		_economy_sync.rpc_id(sender_id, int(s_prof.get("money", 0)), s_prof.get("inv", {}), str(res.get("error", "Fehler")), "", "", false)
+		return
+	var t_key := str(peers[target_id].get("owner_key", peers[target_id].name))
+	var t_prof: Dictionary = profiles.get(t_key, {})
+	s_prof["money"] = int(res.new_sender_wallet)
+	t_prof["money"] = int(t_prof.get("money", 0)) + amount
+	profiles[s_key] = s_prof
+	profiles[t_key] = t_prof
+	GameState.save_game()
+	_economy_sync.rpc_id(sender_id, int(s_prof["money"]), s_prof.get("inv", {}), "Du hast %s $%d gegeben" % [str(peers[target_id].name), amount], "", "", false)
+	_economy_sync.rpc_id(target_id, int(t_prof["money"]), t_prof.get("inv", {}), "%s hat dir $%d gegeben" % [str(peers[sender_id].name), amount], "", "", false)
+
+
+@rpc("authority", "reliable")
+func _economy_sync(new_money: int, new_inv: Dictionary, msg: String, item_id: String, shop_id: String, bought: bool) -> void:
+	GameState.money = new_money
+	var typed_inv := {}
+	for k in new_inv:
+		var v := int(new_inv[k])
+		if v > 0:
+			typed_inv[k] = v
+	GameState.inv = typed_inv
+	GameState.money_changed.emit(GameState.money)
+	GameState.inventory_changed.emit()
+	if bought and msg.is_empty() and game != null and game.has_method("on_bought"):
+		game.on_bought(item_id, shop_id)
+	if not msg.is_empty() and game != null and game.get("hud") != null:
+		game.hud.toast(msg, 2.5)
+	economy_updated.emit(msg)
+
+
+func friendly_fire_hit(target_peer_id: int) -> void:
+	if is_client() and connected_ok() and target_peer_id > 0:
+		_req_ff_hit.rpc_id(1, target_peer_id)
+
+
+@rpc("any_peer", "reliable")
+func _req_ff_hit(target_peer_id: int) -> void:
+	if not is_server() or not friendly_fire:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not peers.has(sender_id) or not peers.has(target_peer_id) or sender_id == target_peer_id:
+		return
+	_knockdown_hit.rpc_id(target_peer_id, str(peers[sender_id].name))
+
+
+@rpc("authority", "reliable")
+func _knockdown_hit(shooter_name: String) -> void:
+	if game != null and game.has_method("on_friendly_fire_hit"):
+		game.on_friendly_fire_hit(shooter_name)
+
+
 # ------------------------------------------------------------------ Chat
 
 func send_chat(text: String) -> void:
+	if is_client() and text.begins_with("/give "):
+		var parts := text.strip_edges().split(" ", false)
+		if parts.size() >= 3 and parts[parts.size() - 1].is_valid_int():
+			var amount := int(parts[parts.size() - 1])
+			var target_name := " ".join(parts.slice(1, parts.size() - 1))
+			request_give_money(target_name, amount)
+			return
 	_chat.rpc(GameState.player_name, text)
 	GameState.notify(GameState.player_name, text)
 

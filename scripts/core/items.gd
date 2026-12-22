@@ -40,7 +40,7 @@ const ITEMS := {
 	"moonshine_keg": {name = "10-l-Moonshine-Bottich", kind = "cargo", price = 0, shops = [], illegal = true, sell = {pub = 420, gas = 280, fire = 380}},
 	"cigarettes": {name = "Zigaretten (Packung)", kind = "smoke", price = 7, shops = ["super", "gas"], gives = 20},
 	"snack": {name = "Wurstsemmel", kind = "food", price = 4, shops = ["super", "gas", "pub", "fire"], heal = 15, stamina = 30},
-	"meat_cooked": {name = "Gegrilltes Wildfleisch", kind = "food", price = 0, shops = [], heal = 40, stamina = 60, sell = {pub = 25}},
+	"meat_cooked": {name = "Gegrilltes Wildfleisch", kind = "food", price = 0, shops = [], heal = 40, stamina = 60, sell = {butcher = 65}},
 	# Schnaps brennen
 	"sugar": {name = "Zucker", kind = "ingredient", price = 3, shops = ["super"]},
 	"yeast": {name = "Hefe", kind = "ingredient", price = 2, shops = ["super"]},

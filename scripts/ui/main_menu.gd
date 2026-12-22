@@ -109,20 +109,10 @@ func page_home() -> void:
 	list.alignment = BoxContainer.ALIGNMENT_END
 	list.add_theme_constant_override("separation", 4)
 	_title.add_child(list)
-	var saves := GameState.list_saves()
-	var first: Button
-	if not saves.is_empty():
-		var last: Dictionary = saves[0]
-		first = _title_item(list, "Weiterspielen", func(): _go("single", "", last.slot, false))
-		var sub := MenuStyle.label("%s  ·  Tag %d  ·  $%d" % [last.title, last.day, last.money], 15, MenuStyle.MUTED)
-		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		list.add_child(sub)
-	var b_new := _title_item(list, "Neues Spiel", func(): page_new())
-	if first == null:
-		first = b_new
-	if saves.size() > 1:
-		_title_item(list, "Spielstände", func(): page_saves())
-	_title_item(list, "Mehrspieler", func(): page_multi())
+	var first: Button = _title_item(list, "Online-Welt beitreten", func(): page_multi())
+	var sub := MenuStyle.label("Server: %s" % _ip, 15, MenuStyle.MUTED)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	list.add_child(sub)
 	_title_item(list, "Figur", func(): page_figure("title"))
 	_title_item(list, "Einstellungen", func(): page_settings())
 	_title_item(list, "Beenden", func(): quit.emit())

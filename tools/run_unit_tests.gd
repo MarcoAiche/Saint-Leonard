@@ -23,6 +23,7 @@ func _init() -> void:
 		_test_save_manager_player_uid(tmp_root)
 		_save_mgr.call("remove_dir_recursive", tmp_root)
 	_test_ownership_rules()
+	_test_economy_rules()
 	_test_game_state_constants()
 	print("UNIT TESTS FERTIG: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -200,6 +201,63 @@ func _test_ownership_rules() -> void:
 	_assert_eq(str(own.call("next_vehicle_lock", "owner")), "everyone", "next_vehicle_lock cycles owner -> everyone")
 	_assert_eq(str(own.call("next_vehicle_lock", "everyone")), "friends", "next_vehicle_lock cycles everyone -> friends")
 	_assert_eq(str(own.call("lock_label", "owner")), "Privat (nur ich)", "lock_label returns German text")
+
+
+func _test_economy_rules() -> void:
+	var eco: GDScript = ResourceLoader.load("res://scripts/core/economy.gd", "", ResourceLoader.CACHE_MODE_IGNORE) as GDScript
+	_assert_true(eco != null, "economy.gd loads standalone as GDScript")
+	if eco == null:
+		return
+	var ok_buy: Dictionary = eco.call("validate_buy", 500, "ammo", "gun", 2)
+	_assert_true(bool(ok_buy.get("ok", false)), "valid ammo buy accepted")
+	_assert_eq(int(ok_buy.get("total_cost", 0)), 50, "ammo buy cost = 2 * 25")
+	_assert_eq(int(ok_buy.get("gives_qty", 0)), 20, "ammo buy gives = 2 * 10")
+	_assert_eq(int(ok_buy.get("new_wallet", 0)), 450, "ammo buy deducts wallet")
+
+	var broke: Dictionary = eco.call("validate_buy", 10, "ammo", "gun", 1)
+	_assert_true(not bool(broke.get("ok", false)), "buy rejected when wallet too low")
+
+	var wrong_shop: Dictionary = eco.call("validate_buy", 1000, "pistol", "super", 1)
+	_assert_true(not bool(wrong_shop.get("ok", false)), "buy rejected at wrong shop")
+
+	var bad_qty: Dictionary = eco.call("validate_buy", 1000, "beer", "super", 0)
+	_assert_true(not bool(bad_qty.get("ok", false)), "buy rejected for qty 0")
+
+	var over_qty: Dictionary = eco.call("validate_buy", 10000, "beer", "super", 100)
+	_assert_true(not bool(over_qty.get("ok", false)), "buy rejected for qty > MAX_BUY_QTY")
+
+	var unknown_it: Dictionary = eco.call("validate_buy", 1000, "magic_sword", "gun", 1)
+	_assert_true(not bool(unknown_it.get("ok", false)), "buy rejected for unknown item")
+
+	var ok_sell_raw: Dictionary = eco.call("validate_sell", {"meat": 3}, "meat", "butcher", 2)
+	_assert_true(bool(ok_sell_raw.get("ok", false)), "butcher accepts raw meat")
+	_assert_eq(int(ok_sell_raw.get("payout", 0)), 110, "butcher raw meat payout = 2 * 55")
+	_assert_eq(int(ok_sell_raw.get("remaining", -1)), 1, "raw meat remaining = 1")
+
+	var ok_sell_cooked: Dictionary = eco.call("validate_sell", {"meat_cooked": 1}, "meat_cooked", "butcher", 1)
+	_assert_true(bool(ok_sell_cooked.get("ok", false)), "butcher accepts cooked meat")
+
+	var pub_raw: Dictionary = eco.call("validate_sell", {"meat": 2}, "meat", "pub", 1)
+	_assert_true(not bool(pub_raw.get("ok", false)), "pub rejects raw meat (Butcher only)")
+
+	var pub_cooked: Dictionary = eco.call("validate_sell", {"meat_cooked": 2}, "meat_cooked", "pub", 1)
+	_assert_true(not bool(pub_cooked.get("ok", false)), "pub rejects cooked meat (Butcher only)")
+
+	var gas_meat: Dictionary = eco.call("validate_sell", {"meat": 2}, "meat", "gas", 1)
+	_assert_true(not bool(gas_meat.get("ok", false)), "gas station rejects meat (Butcher only)")
+
+	var no_inv: Dictionary = eco.call("validate_sell", {"meat": 1}, "meat", "butcher", 2)
+	_assert_true(not bool(no_inv.get("ok", false)), "sell rejected when inventory insufficient")
+
+	var tr_ok: Dictionary = eco.call("validate_transfer", 200, 75)
+	_assert_true(bool(tr_ok.get("ok", false)) and int(tr_ok.get("new_sender_wallet", 0)) == 125, "valid transfer deducts sender wallet")
+	_assert_true(not bool((eco.call("validate_transfer", 200, 0) as Dictionary).get("ok", false)), "transfer rejects 0")
+	_assert_true(not bool((eco.call("validate_transfer", 50, 75) as Dictionary).get("ok", false)), "transfer rejects overdraft")
+
+	_assert_eq(int(eco.call("death_cash_loss", 1000)), 100, "death cash loss 10% of 1000 = 100")
+	_assert_eq(int(eco.call("death_cash_loss", 55)), 5, "death cash loss 10% of 55 = 5 (floor)")
+	_assert_eq(int(eco.call("death_cash_loss", 0)), 0, "death cash loss of 0 = 0")
+	_assert_eq(int(eco.call("death_cash_loss", -20)), 0, "death cash loss of negative = 0")
 
 
 func _test_game_state_constants() -> void:

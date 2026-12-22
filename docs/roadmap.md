@@ -57,12 +57,12 @@
   - When an owner logs out, **the vehicle stays parked where it was left** (rendered as a puppet on clients) and loads back on server restart.
 - [x] Save & restore **exact player spawn** (`player_pos`, `player_rot_y` in `profile_dict()`, synced every 20s and on graceful leave, with safe ground check via `world.find_safe_spawn_transform`).
 - [x] Generate persistent `player_uid` (stored in `user://profile.json`) so identity isn't tied solely to a typed display name.
-- [ ] Make **money, buy/sell, and player-to-player transfers server-validated** (clients request via RPC; server checks balance, stock, distance; Butcher-only meat selling confirmed).
+- [x] Make **money, buy/sell, and player-to-player transfers server-validated** (`scripts/core/economy.gd`, `Net.request_buy`/`request_sell`/`request_give_money`, `/give <Name> <Betrag>`, `_save_profile` protects server wallet/inv outside `--mptest`; Butcher-only meat selling confirmed).
 - [x] Enforce **`owner_id` access checks** (`scripts/core/ownership.gd`) on houses (closed door collider + front-door lock toggle) and vehicles (lock cycle at hood, `Privatbesitz` blocking on remote & parked trucks).
-- [ ] Simplify entry UX toward **one online world** (remove singleplayer/save-slot confusion in main menu; keep `--localserver` for offline dev).
-- [ ] Implement **Q14 death & pass-out penalties** (death: respawn at bed/village, drop carried items, -10% cash; pass-out: wake after 2–3 real min).
-- [ ] Add friendly-fire toggle on server (ON by default, knockdown/ragdoll).
-- [ ] Add unit tests in `tools/run_unit_tests.gd`: *(SaveManager, `world_vehicles` migration, `DAY_MINUTES`/`SAVE_SCHEMA`, and `Ownership` rules done in B1–B2; economy buy/sell checks remain for B3).*
+- [x] Simplify entry UX toward **one online world** (`MainMenu` primary action `"Online-Welt beitreten"`, local/save-slot clutter removed; `--localserver` kept for dev).
+- [x] Implement **Q14 death & pass-out penalties** (death: drops carried items, loses 10% cash via `Economy.death_cash_loss`, respawns at house/village; pass-out: ~2.5 real min, 25 s in debug).
+- [x] Add friendly-fire toggle on server (`server.cfg` `friendly_fire = true` / `--no-ff`, layer-32 bullet-only player hitbox → ragdoll knockdown).
+- [x] Add unit tests in `tools/run_unit_tests.gd`: SaveManager, `world_vehicles` migration, `DAY_MINUTES`/`SAVE_SCHEMA`, `Ownership`, and `Economy` validation rules.
 - [ ] Run and pass `--selftest` and `--mptest` (57 checks). Bump `Net.VERSION` for RPC changes.
 
 **Done when**

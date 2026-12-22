@@ -1916,6 +1916,8 @@ func _start_death_screen() -> void:
 	if _placing != "":
 		_stop_placing()
 	Menus.close_all(hud)
+	if player.carrying != null:
+		_drop_carried()
 	player.pass_out(6.0)
 	Engine.time_scale = 0.45
 	hud.show_wasted(true, 5, GameState.house >= 0 and house_nodes.has(GameState.house))
@@ -1927,7 +1929,8 @@ func _finish_respawn() -> void:
 	hud.show_wasted(false)
 	GameState.health = 100.0
 	GameState.stamina = 100.0
-	GameState.add_money(-mini(150, maxi(GameState.money, 0)))
+	var loss: int = Economy.death_cash_loss(GameState.money)
+	GameState.add_money(-loss)
 	player.wake_up()
 	player.velocity = Vector3.ZERO
 	var spawn_pos := _default_player_pos
@@ -1948,17 +1951,18 @@ func _finish_respawn() -> void:
 		rig.yaw = ry
 		rig.pitch = -0.15
 	player.reset_physics_interpolation()
-	hud.toast("Wiederbelebt! (-$150 Arztkosten)", 3.0)
+	hud.toast("Wiederbelebt! (-$%d / 10%% Bargeld)" % loss, 3.0)
 
 
 func _pass_out(text: String) -> void:
 	if seat != "":
 		exit_vehicle()
 	hud.toast(text, 4.0)
-	player.pass_out(25.0)
+	var dur: float = 25.0 if DebugTools.active else 150.0  # Q14: ~2,5 echte Minuten Ohnmacht
+	player.pass_out(dur)
 	var tw := create_tween()
 	tw.tween_method(func(v): hud.set_fade(v), 0.0, 0.85, 2.0)
-	tw.tween_interval(20.0)
+	tw.tween_interval(maxf(1.0, dur - 5.0))
 	tw.tween_method(func(v): hud.set_fade(v), 0.85, 0.0, 3.0)
 	GameState.bac = minf(GameState.bac, 0.2)
 
@@ -2408,7 +2412,7 @@ func still_explode(entry: Dictionary) -> void:
 func _on_shot(from: Vector3, dir: Vector3) -> void:
 	Net.fx("shot", from)
 	var space := get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 700.0, 1 | 4 | 8 | 16)
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 700.0, 1 | 4 | 8 | 16 | 32)
 	q.exclude = [player.get_rid()]
 	var hit := space.intersect_ray(q)
 	var impact_pt: Vector3 = hit.position if hit else from + dir * 200.0
@@ -2422,6 +2426,12 @@ func _on_shot(from: Vector3, dir: Vector3) -> void:
 		return
 	var col: Object = hit.collider
 	_impact(hit.position, hit.normal)
+	if col != null and col.has_meta("remote_peer_id"):
+		var target_id := int(col.get_meta("remote_peer_id"))
+		if Net.is_client() and target_id > 0:
+			Net.friendly_fire_hit(target_id)
+			hud.hitmarker()
+		return
 	if player.hand.slot == "bazooka":
 		_bazooka_blast(hit.position, 1.0, player.hand.current_damage(), col as Animal if col is Animal else null)
 		return
@@ -2446,6 +2456,13 @@ func _on_shot(from: Vector3, dir: Vector3) -> void:
 			var dmg := player.hand.current_damage()
 			var force := clampf(dmg * 4.0, 120.0, 420.0) if rb is Vehicle else clampf(dmg * 0.85, 22.0, 110.0)
 			rb.apply_impulse(dir * force, hit.position - rb.global_position)
+
+
+func on_friendly_fire_hit(shooter_name: String) -> void:
+	if player and seat == "":
+		player.knockdown(3.0, "%s hat dich umgehauen!" % shooter_name)
+	elif hud:
+		hud.toast("%s hat dich angeschossen!" % shooter_name, 3.0)
 
 
 func _toggle_cannon_aim(n: Node3D, entry: Dictionary) -> void:
