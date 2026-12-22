@@ -4,6 +4,7 @@ extends SceneTree
 
 var _passed: int = 0
 var _failed: int = 0
+var _save_mgr: GDScript
 
 
 func _init() -> void:
@@ -11,6 +12,17 @@ func _init() -> void:
 	_test_json_round_trip()
 	_test_save_version_default()
 	_test_items_catalog_load()
+	_save_mgr = ResourceLoader.load("res://scripts/core/save_manager.gd", "", ResourceLoader.CACHE_MODE_IGNORE) as GDScript
+	_assert_true(_save_mgr != null, "save_manager.gd loads standalone as GDScript")
+	if _save_mgr != null:
+		var tmp_root: String = "user://unit_test_tmp_%d" % Time.get_unix_time_from_system()
+		_test_save_manager_atomic_io(tmp_root)
+		_test_save_manager_migrations()
+		_test_save_manager_backup_rotation(tmp_root)
+		_test_save_manager_split_profiles(tmp_root)
+		_test_save_manager_player_uid(tmp_root)
+		_save_mgr.call("remove_dir_recursive", tmp_root)
+	_test_game_state_constants()
 	print("UNIT TESTS FERTIG: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -67,3 +79,112 @@ func _test_items_catalog_load() -> void:
 		var constants: Dictionary = (script as GDScript).get_script_constant_map()
 		_assert_true(constants.has("ITEMS"), "items.gd defines ITEMS constant")
 		_assert_true(constants.has("SHOP_NAMES"), "items.gd defines SHOP_NAMES constant")
+
+
+func _test_save_manager_atomic_io(tmp_root: String) -> void:
+	var path: String = tmp_root.path_join("io/sample.json")
+	var payload: Dictionary = {"save_version": 3, "money": 750, "ok": true}
+	var wrote: bool = bool(_save_mgr.call("write_json_atomic", path, payload))
+	_assert_true(wrote, "SaveManager atomic write succeeds")
+	var read_back: Dictionary = _save_mgr.call("read_json_safe", path)
+	_assert_eq(int(read_back.get("money", 0)), 750, "SaveManager atomic read preserves money")
+	_assert_eq(bool(read_back.get("ok", false)), true, "SaveManager atomic read preserves bool")
+	var missing: Dictionary = _save_mgr.call("read_json_safe", tmp_root.path_join("io/missing.json"))
+	_assert_true(missing.is_empty(), "SaveManager read_json_safe returns empty dict for missing file")
+
+
+func _test_save_manager_migrations() -> void:
+	var legacy_world: Dictionary = {
+		"day": 4,
+		"time": 15.5,
+		"weather": "fog",
+		"placed": [{"uid": 1, "type": "still"}],
+		"houses": {"0": {"owner": "Simon"}},
+	}
+	var migrated_w: Dictionary = _save_mgr.call("migrate_world", legacy_world)
+	_assert_eq(int(migrated_w.get("save_version", 0)), 3, "migrate_world bumps legacy save to v3")
+	var wr: Dictionary = migrated_w.get("world", {})
+	_assert_eq(int(wr.get("day", 0)), 4, "migrate_world preserves day inside world dict")
+	_assert_eq(str(wr.get("weather", "")), "fog", "migrate_world preserves weather")
+	_assert_true((wr.get("placed", []) as Array).size() == 1, "migrate_world preserves placed array")
+	_assert_true(migrated_w.get("vehicles", null) is Dictionary, "migrate_world defaults vehicles to Dictionary")
+	_assert_true(migrated_w.get("dead_animals", null) is Array, "migrate_world defaults dead_animals to Array")
+	_assert_eq(float(migrated_w.get("police_heat", -1.0)), 0.0, "migrate_world defaults police_heat to 0.0")
+	_assert_true(not legacy_world.has("save_version"), "migrate_world does not mutate input dict")
+
+	var legacy_player: Dictionary = {"player_name": "Simon", "money": 900, "inv": {"beer": 2}}
+	var migrated_p: Dictionary = _save_mgr.call("migrate_player", legacy_player)
+	_assert_eq(int(migrated_p.get("save_version", 0)), 3, "migrate_player bumps legacy save to v3")
+	var prof: Dictionary = migrated_p.get("profile", {})
+	_assert_eq(int(prof.get("money", 0)), 900, "migrate_player wraps legacy money into profile")
+	_assert_true(migrated_p.has("player_uid"), "migrate_player ensures player_uid field")
+	_assert_true(not legacy_player.has("save_version"), "migrate_player does not mutate input dict")
+
+
+func _test_save_manager_backup_rotation(tmp_root: String) -> void:
+	var slot_dir: String = tmp_root.path_join("slot_backup")
+	var created: Array[String] = []
+	for i: int in 7:
+		_save_mgr.call("write_json_atomic", slot_dir.path_join("world_save.json"), {"save_version": 3, "seq": i})
+		var bp: String = str(_save_mgr.call("backup_existing_slot", slot_dir, 5))
+		created.append(bp.get_file())
+	var backups_dir: DirAccess = DirAccess.open(slot_dir.path_join("backups"))
+	_assert_true(backups_dir != null, "backups directory created")
+	if backups_dir == null:
+		return
+	var entries: Array[String] = []
+	for name: String in backups_dir.get_directories():
+		entries.append(name)
+	entries.sort()
+	_assert_eq(entries.size(), 5, "backup rotation retains exactly 5 backups")
+	_assert_eq(entries[0], created[2], "backup rotation drops oldest 2 and keeps #3..#7")
+	_assert_eq(entries[4], created[6], "backup rotation keeps newest backup #7")
+
+
+func _test_save_manager_split_profiles(tmp_root: String) -> void:
+	var slot_dir: String = tmp_root.path_join("slot_profiles")
+	var key_umlaut: String = "Jäger"
+	var key_ascii: String = "Jager"
+	var profiles: Dictionary = {
+		key_umlaut: {"money": 1200},
+		key_ascii: {"money": 450},
+	}
+	var saved: bool = bool(_save_mgr.call("save_server_profiles", slot_dir, profiles))
+	_assert_true(saved, "save_server_profiles writes split players/*.json")
+	var legacy_embedded: Dictionary = {
+		"LegacyOnly": {"money": 200},
+		key_umlaut: {"money": 10},
+	}
+	var loaded: Dictionary = _save_mgr.call("load_server_profiles", slot_dir, legacy_embedded)
+	_assert_eq(int((loaded.get(key_umlaut, {}) as Dictionary).get("money", 0)), 1200, "split profile overrides legacy embedded entry without ASCII collision")
+	_assert_eq(int((loaded.get(key_ascii, {}) as Dictionary).get("money", 0)), 450, "distinct ASCII profile preserved alongside umlaut key")
+	_assert_eq(int((loaded.get("LegacyOnly", {}) as Dictionary).get("money", 0)), 200, "legacy embedded profile falls back cleanly when no split file exists")
+
+
+func _test_save_manager_player_uid(tmp_root: String) -> void:
+	var profile_path: String = tmp_root.path_join("profile.json")
+	var uid1: String = str(_save_mgr.call("load_or_create_player_uid", profile_path))
+	var uid2: String = str(_save_mgr.call("load_or_create_player_uid", profile_path))
+	_assert_eq(uid1.length(), 24, "player_uid has 24 hex characters")
+	_assert_eq(uid1, uid2, "player_uid persists identically across calls")
+
+
+func _test_game_state_constants() -> void:
+	# Read constants from source so --script mode (no autoloads) emits zero ERROR lines.
+	var src: String = FileAccess.get_file_as_string("res://scripts/core/game_state.gd")
+	_assert_true(not src.is_empty(), "game_state.gd readable for constant check")
+	if src.is_empty():
+		return
+	var re_day: RegEx = RegEx.new()
+	re_day.compile("const DAY_MINUTES\\s*:=\\s*([0-9.]+)")
+	var m_day: RegExMatch = re_day.search(src)
+	_assert_true(m_day != null, "DAY_MINUTES constant declared in game_state.gd")
+	if m_day != null:
+		_assert_eq(float(m_day.get_string(1)), 40.0, "DAY_MINUTES updated to 40.0 (Q15)")
+	var re_schema: RegEx = RegEx.new()
+	re_schema.compile("const SAVE_SCHEMA\\s*:=\\s*([0-9]+)")
+	var m_schema: RegExMatch = re_schema.search(src)
+	var sm_consts: Dictionary = _save_mgr.get_script_constant_map()
+	_assert_true(m_schema != null, "SAVE_SCHEMA constant declared in game_state.gd")
+	if m_schema != null:
+		_assert_eq(int(m_schema.get_string(1)), int(sm_consts.get("SAVE_SCHEMA", -1)), "GameState.SAVE_SCHEMA matches SaveManager.SAVE_SCHEMA")

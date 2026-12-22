@@ -47,22 +47,22 @@
 **Goal:** Make the single persistent online world rock-solid: accounts, server-authoritative money/shops, ownership locks, exact spawns, and parked cars that stay where you left them even after logging out.
 
 **Tasks**
-- [ ] Extract a modular save helper (e.g. `scripts/core/save_manager.gd`) implementing:
-  - Strict split: `user://saves/world.json` vs. `user://saves/players/<player_uid>.json`.
-  - `"save_version"` integer + migration hook (`migrate_N_to_N+1()`).
-  - **5 rotating backups** in `user://saves/backups/`.
-  - Autosave every 5 min, on disconnect, and on server shutdown.
-- [ ] Update `DAY_MINUTES` in `scripts/core/game_state.gd` from `24.0` → **`40.0`** (Q15).
+- [x] Extract a modular save helper (`scripts/core/save_manager.gd`) implementing:
+  - Split server profiles: `players/<safe_key>.json` (with fallback migration from legacy embedded `profiles` in `world_save.json`).
+  - `"save_version"` integer (`3`) + migration chain (`v0/v1 → v2 → v3`).
+  - **5 rotating backups** in `<slot_dir>/backups/`.
+  - Atomic JSON writes *(autosave interval tuning & shutdown hooks already in place; full server world vehicle persistence comes in B2)*.
+- [x] Update `DAY_MINUTES` in `scripts/core/game_state.gd` from `24.0` → **`40.0`** (Q15).
 - [ ] Persist **all vehicles as world objects** (`world.json`) with `vehicle_id`, `owner_id`, `lock_mode` (`owner / friends / everyone`), exact `pos`/`rot`, `fuel`, `damage`, `paint`, `cargo`.
   - When an owner logs out, **the vehicle stays parked where it was left** and loads back on server restart.
 - [ ] Save & restore **exact player spawn** (`last_pos`, `last_rot_y`, safe ground check via `world.height_at()`).
-- [ ] Generate persistent `player_uid` (stored in `user://profile.json`) so identity isn't tied solely to a typed display name.
+- [x] Generate persistent `player_uid` (stored in `user://profile.json`) so identity isn't tied solely to a typed display name.
 - [ ] Make **money, buy/sell, and player-to-player transfers server-validated** (clients request via RPC; server checks balance, stock, distance; Butcher-only meat selling confirmed).
 - [ ] Enforce **`owner_id` access checks** on houses, house chests, and vehicles (`Privatbesitz – kein Zutritt`).
 - [ ] Simplify entry UX toward **one online world** (remove singleplayer/save-slot confusion in main menu; keep `--localserver` for offline dev).
 - [ ] Implement **Q14 death & pass-out penalties** (death: respawn at bed/village, drop carried items, -10% cash; pass-out: wake after 2–3 real min).
 - [ ] Add friendly-fire toggle on server (ON by default, knockdown/ragdoll).
-- [ ] Add unit tests in `tools/run_unit_tests.gd`: save/load round trip, `v1 → v2` migration, economy buy/sell validation, ownership check.
+- [ ] Add unit tests in `tools/run_unit_tests.gd`: *(SaveManager atomic IO, v1→v3 migration, 5-backup rotation, split profiles, `player_uid`, and `DAY_MINUTES`/`SAVE_SCHEMA` checks done in B1; economy buy/sell & ownership checks remain for B2/B3).*
 - [ ] Run and pass `--selftest` and `--mptest` (57 checks). Bump `Net.VERSION` for RPC changes.
 
 **Done when**
