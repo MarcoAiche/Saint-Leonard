@@ -1,6 +1,32 @@
 * text=auto eol=lf
-*.png binary
-*.scn binary
+*.gd text
+*.tscn text
+*.tres text
+*.godot text
+*.cfg text
 *.bat text eol=crlf
 *.sh text eol=lf
 *.service text eol=lf
+
+# Binary assets (do not normalize line endings)
+# Note: git-lfs is installed on Simon's Mac. Enable `filter=lfs diff=lfs merge=lfs -text`
+# in a coordinated PR once Marco has run `git lfs install` on Windows (and decide on
+# `git add --renormalize` vs. `git lfs migrate`).
+*.scn binary
+*.glb binary
+*.gltf binary
+*.bin binary
+*.fbx binary
+*.obj binary
+*.blend binary
+*.png binary
+*.jpg binary
+*.JPG binary
+*.jpeg binary
+*.webp binary
+*.wav binary
+*.ogg binary
+*.mp3 binary
+*.flac binary
+*.ttf binary
+*.otf binary

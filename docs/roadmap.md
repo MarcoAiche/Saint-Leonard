@@ -1,0 +1,174 @@
+# Saint Leonard: Unified Roadmap (Phases A–F)
+
+> **How to use:** Work **one phase (or single sub-task) per AI session**.
+> Always read `AGENTS.md`, `docs/design.md`, and `docs/architecture.md` first.
+> Respect each phase's **Out of scope** list. Verify every **Done when** check before moving on.
+
+| Phase | Focus | Priority |
+|---|---|---|
+| **A** | Foundation, docs, Git LFS & unit tests | Now |
+| **B** | 24/7 persistent world, accounts, ownership & save safety | Top gameplay priority |
+| **C** | Vehicle polish, gas-station repairs, remove upgrades & co-op truck actions | Before Playtest Gate 1 |
+| **Gate 1** | **Old laptop 24/7 server + Tailscale playtest (3–4 friends)** | Mandatory gate |
+| **D** | Terrain/road smoothing, 3D assets, night lighting, FPS (`40 → 60`), remaining content/UI | After Gate 1 |
+| **E** | Balancing, credits & friend release pipeline (**Gate 2**) | Release polish |
+| **F** | Police overhaul (server-side, Q14 arrest/impound) | **Last** |
+
+---
+
+## Phase A: Foundation & Repo Hygiene
+
+**Goal:** Lock in single-source-of-truth docs, agent rules, clean working tree, Git LFS, and basic unit tests without touching gameplay.
+
+**Tasks**
+- [x] Audit existing repo against `SaintLeonardaBauplan/02` (`docs/ARCHITECTURE_AUDIT.md`).
+- [x] Finalize open questions (archived at `Documents/Saint Leonard/SaintLeonardaBauplan/06 - Open Questions.md`).
+- [x] Create `AGENTS.md`, `CLAUDE.md`, `docs/design.md`, `docs/architecture.md`, `docs/roadmap.md`.
+- [x] Resolve working-tree housekeeping with Simon:
+  - Restored the 5 deleted files under `assets/textures/posters/`.
+  - Moved `SaintLeonardaBauplan/` out of the repo to `Documents/Saint Leonard/SaintLeonardaBauplan` as an archive.
+- [x] Install `git-lfs` (Simon Mac) and update `.gitattributes` with clean text/`binary` rules *(global `filter=lfs` deferred until Marco runs `git lfs install` on Windows, since `assets/` already has 330+ plain-Git binaries)*.
+- [ ] Activate `filter=lfs` in `.gitattributes` in a coordinated PR once Marco runs `git lfs install` *(and decide `git add --renormalize` vs. `git lfs migrate`)*.
+- [ ] Add lightweight **file logging** (`user://logs/`) or verify Godot log output path is documented for bug reports *(deferred to Phase B/E)*.
+- [x] Add zero-addon lightweight unit test runner (`tools/run_unit_tests.gd`) with initial smoke tests passing green. *(Third-party `GUT` addon deferred for quota efficiency.)*
+- [ ] *(Skipped / Deferred)* GitHub Actions workflow running `tools/check_scripts.gd` / unit tests on push.
+
+**Done when**
+- [x] `git status` is clean and understood.
+- [x] `git-lfs` is installed on Simon's Mac and `.gitattributes` marks binaries cleanly *(activating `filter=lfs` waits for Marco's `git lfs install`)*.
+- [x] `tools/run_unit_tests.gd` runs green locally.
+
+**Out of scope:** gameplay edits, police, refactoring `game.gd` or `world_builder.gd`.
+
+---
+
+## Phase B: 24/7 Persistent World, Accounts & Ownership
+
+**Goal:** Make the single persistent online world rock-solid: accounts, server-authoritative money/shops, ownership locks, exact spawns, and parked cars that stay where you left them even after logging out.
+
+**Tasks**
+- [ ] Extract a modular save helper (e.g. `scripts/core/save_manager.gd`) implementing:
+  - Strict split: `user://saves/world.json` vs. `user://saves/players/<player_uid>.json`.
+  - `"save_version"` integer + migration hook (`migrate_N_to_N+1()`).
+  - **5 rotating backups** in `user://saves/backups/`.
+  - Autosave every 5 min, on disconnect, and on server shutdown.
+- [ ] Update `DAY_MINUTES` in `scripts/core/game_state.gd` from `24.0` → **`40.0`** (Q15).
+- [ ] Persist **all vehicles as world objects** (`world.json`) with `vehicle_id`, `owner_id`, `lock_mode` (`owner / friends / everyone`), exact `pos`/`rot`, `fuel`, `damage`, `paint`, `cargo`.
+  - When an owner logs out, **the vehicle stays parked where it was left** and loads back on server restart.
+- [ ] Save & restore **exact player spawn** (`last_pos`, `last_rot_y`, safe ground check via `world.height_at()`).
+- [ ] Generate persistent `player_uid` (stored in `user://profile.json`) so identity isn't tied solely to a typed display name.
+- [ ] Make **money, buy/sell, and player-to-player transfers server-validated** (clients request via RPC; server checks balance, stock, distance; Butcher-only meat selling confirmed).
+- [ ] Enforce **`owner_id` access checks** on houses, house chests, and vehicles (`Privatbesitz – kein Zutritt`).
+- [ ] Simplify entry UX toward **one online world** (remove singleplayer/save-slot confusion in main menu; keep `--localserver` for offline dev).
+- [ ] Implement **Q14 death & pass-out penalties** (death: respawn at bed/village, drop carried items, -10% cash; pass-out: wake after 2–3 real min).
+- [ ] Add friendly-fire toggle on server (ON by default, knockdown/ragdoll).
+- [ ] Add unit tests in `tools/run_unit_tests.gd`: save/load round trip, `v1 → v2` migration, economy buy/sell validation, ownership check.
+- [ ] Run and pass `--selftest` and `--mptest` (57 checks). Bump `Net.VERSION` for RPC changes.
+
+**Done when**
+- [ ] Player A parks a pickup on a hill, logs out; Player B logs in and sees the pickup in the exact same spot (and cannot steal it if locked).
+- [ ] Restarting the dedicated server restores world time, parked cars, cargo, houses, placed stills/furniture, and each player's own money/position.
+- [ ] A modified client cannot buy items without enough money.
+- [ ] All `tools/run_unit_tests.gd` tests, `--selftest`, and `--mptest` pass with 0 errors.
+
+**Out of scope:** terrain carving, gas-station repair UX, police, new 3D models.
+
+---
+
+## Phase C: Vehicle Polish, Gas-Station Repairs & Co-op Actions
+
+**Goal:** Align vehicles with finalized decisions (no upgrades, repairs at 2 gas stations) and finish key co-op driving/hunting interactions.
+
+**Tasks**
+- [ ] **Remove truck upgrading/garage feature** cleanly (hide/remove garage upgrade UI & dead upgrade logic; keep vehicle paint/basic catalog if still desired).
+- [ ] Verify **both gas stations** exist and sell fuel + snacks + limited cigs/alcohol (Q13b).
+- [ ] Add modular **gas-station vehicle repair** (`RepairStation`): drive into bay at either gas station → repair damage for cash (server-validated). Add optional portable **repair kit** item for partial roadside fixes.
+- [ ] Add **slope park brake** so parked pickups/ATVs never roll downhill (`scripts/vehicles/vehicle.gd`, `truck.gd`, `atv.gd`).
+- [ ] Add **roadkill** (speed-based damage + carcass impulse, synced in co-op).
+- [ ] Enable **shooting from any vehicle seat** (#7).
+- [ ] Enable **carrying unconscious friends & loading them into the pickup bed** (#13).
+- [ ] Confirm **first-person on foot / third-person while driving** camera behavior.
+- [ ] Check multiplayer sync of cargo & carcasses on moving pickups (Host/Client).
+
+**Done when**
+- [ ] Parked pickup/ATV holds firmly on a steep slope.
+- [ ] Damaging a truck and repairing it at either gas station deducts cash (server-side) and restores health/handling.
+- [ ] No upgrade/garage UI remains.
+- [ ] Passengers can shoot from seats and load a passed-out friend into the truck bed.
+
+**Out of scope:** rewriting `VehicleBody3D` to raycast, police, new map bake.
+
+---
+
+## 🎯 Playtest Gate 1: Old Laptop Server + Tailscale
+
+**Stop adding features.** Set up the dedicated headless server on Simon's old laptop and play with 3–4 friends over **Tailscale** (`100.x.x.x`, UDP `24680`).
+
+- [ ] Document/verify firewall rule for UDP `24680` and Tailscale IP connection.
+- [ ] Run a multi-evening session: hunt → load carcass → sell at Butcher → refuel/repair at gas station → park trucks & log off/on → restart server.
+- [ ] Capture **`F3` FPS / profiler numbers** on each player's laptop and the server laptop.
+- [ ] Write findings in `docs/playtests/01.md`. Fix the top 3 bugs/desyncs before Phase D.
+
+---
+
+## Phase D: World Polish, Assets, Lighting & FPS Optimization
+
+**Goal:** Bundle the single remaining world bake, replace key placeholders, fix night lighting, hit 60 FPS, and finish deferred gameplay/UI depth.
+
+**Tasks**
+- [ ] **Single bundled world bake** (`world_builder.gd` + bump `BUILD_VERSION` once):
+  - Road smoothing & terrain carving + agricultural fields/farmland.
+  - Optional Villach map expansion (#17) merged *before* baking.
+  - Investigate riverbeds/bridges approach (`docs/COUSIN_BACKLOG.md` #2).
+- [ ] **FPS Optimization (`40 → 60 FPS`):** profile with `F3` / Godot profiler; apply frustum/visibility culling and distance throttling to heavy props/foliage/animals.
+- [ ] **3D Assets (#10):** drop in `caravan_big.glb` (replacing placeholder at `300.3, 1536.3`), Bazooka/Cannon `.glb`, casino assets; track every external asset's license (source, license, author, credit needed).
+- [ ] **Night lighting (`COUSIN_BACKLOG.md` #5):** clean village street lamps, gas station canopy/shop lights, house door & window lights.
+- [ ] **Gameplay depth:** NPCs Hubert & Bibi (#25), moonshine 10-l vat/tarp polish (#24), distant gunshot/explosion audio (#26), weapon progression (#20).
+- [ ] **UI/UX polish (#16)** & in-game **"Fehler melden" button** (#19).
+- [ ] *(Backlog / optional)* True `PhysicalBone3D` ragdoll once animal rigs have scale `1.0` applied (`COUSIN_BACKLOG.md` #1).
+- [ ] *(Backlog / optional)* Proximity voice chat attenuation + toggleable group channel switch.
+
+**Done when**
+- [ ] `world_baked.scn` bakes cleanly once with smooth roads and fields.
+- [ ] Consistent ~60 FPS on target laptops during forest driving with 3–4 players.
+- [ ] Missing key placeholders replaced and night lighting looks clean.
+
+**Out of scope:** police (Phase F).
+
+---
+
+## Phase E: Balancing & Release Polish (Playtest Gate 2)
+
+**Goal:** Tune the economy, verify stability across long server uptime, and streamline friend updates.
+
+**Tasks**
+- [ ] Economy balancing pass documented in `docs/balancing.md` (carcass payout vs. ammo, fuel, repair costs, casino odds, house prices).
+- [ ] Credits / asset license summary screen or doc.
+- [ ] "Open log folder" helper for easy friend bug reports.
+- [ ] Streamline Windows/macOS/Linux friend builds (`tools/build_release.ps1` / optional itch.io restricted page).
+- [ ] **Playtest Gate 2:** full group session covering hunting, moonshine, housing, casino, repairs, and persistence; record findings in `docs/playtests/02.md`.
+
+**Done when**
+- [ ] A friend can download, connect via Tailscale, and play with zero dev hand-holding.
+- [ ] Server runs stably over multiple days with clean automatic backups.
+
+---
+
+## Phase F: Police Overhaul (Built Last)
+
+**Goal:** Rebuild and unpause police server-side after all other game systems are fun and stable.
+
+> **Before starting:** Reconcile `docs/POLIZEI_ARCHITECTURE_CONCEPT.md`, `docs/POLIZEI_SUMMARY.md`, and `feature/police-overhaul` into `docs/design.md` §5.8.
+
+**Tasks**
+- [ ] Move police spawning, patrols (road tiers 1–2 only), checkpoints, suspicion scoring, and chases **server-side** (fixes #6 & #23).
+- [ ] Implement breathalyzer/cargo stop dialogue: talk, bribe, or flee.
+- [ ] Enforce **Q14 arrest penalties**: scaled fine, illegal cargo confiscated, **vehicle impounded** (pay to recover in city), respawn outside police station.
+- [ ] Ensure police **chase onto tier 3 dirt roads** (can lose line of sight) and **never enter tier 4 mountain trails**.
+- [ ] Unit tests for BAC math, suspicion scoring, and penalty application.
+- [ ] Re-enable `PoliceManager.ENABLED = true` and verify with `--mptest` + group playtest.
+
+**Done when**
+- [ ] Sober/clean players pass checkpoints safely.
+- [ ] Drunk/illegal-cargo runs feel tense and funny across 3–4 players with zero desync.
+- [ ] Impound recovery, fines, and dirt-road escapes work reliably on the dedicated server.
