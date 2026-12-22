@@ -26,6 +26,7 @@ func _init() -> void:
 	_test_economy_rules()
 	_test_repair_logic()
 	_test_distant_audio()
+	_test_audio_assets_exist()
 	_test_game_state_constants()
 	print("UNIT TESTS FERTIG: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -298,6 +299,38 @@ func _test_distant_audio() -> void:
 	_assert_true(mid_hz > 650.0 and mid_hz < 1800.0, "lowpass_hz interpolates smoothly in midground")
 	_assert_true(bool(da.call("is_audible", 800.0, 850.0)), "is_audible true inside max_dist")
 	_assert_true(not bool(da.call("is_audible", 900.0, 850.0)), "is_audible false outside max_dist")
+
+
+func _test_audio_assets_exist() -> void:
+	var expected: Array[String] = [
+		"res://assets/audio/weapons/gun_pistol.mp3",
+		"res://assets/audio/weapons/gun_shotgun.mp3",
+		"res://assets/audio/weapons/gun_bolt_action.mp3",
+		"res://assets/audio/weapons/gun_assault_rifle.mp3",
+		"res://assets/audio/weapons/gun_sniper.mp3",
+		"res://assets/audio/weapons/gun_bazooka.mp3",
+		"res://assets/audio/weapons/gun_distant.mp3",
+		"res://assets/audio/weapons/cannon_fire.mp3",
+		"res://assets/audio/weapons/explosion.mp3",
+		"res://assets/audio/weapons/explosion_distant.mp3",
+		"res://assets/audio/player/cough.mp3",
+		"res://assets/audio/player/gulp.mp3",
+		"res://assets/audio/player/burp.mp3",
+		"res://assets/audio/player/thump.mp3",
+		"res://assets/audio/vehicles/car_door.mp3",
+		"res://assets/audio/vehicles/repair_clank.mp3",
+		"res://assets/audio/vehicles/police_siren.mp3",
+	]
+	for surf: String in ["grass", "asphalt", "wood", "dirt"]:
+		for idx: int in 3:
+			expected.append("res://assets/audio/player/footstep_%s_%d.mp3" % [surf, idx])
+	var missing: int = 0
+	for p: String in expected:
+		if not FileAccess.file_exists(p):
+			missing += 1
+			print("  MISSING AUDIO: %s" % p)
+	_assert_eq(expected.size(), 29, "audio asset check covers 29 mono MP3 clips")
+	_assert_eq(missing, 0, "all 29 real audio MP3 files exist")
 
 
 func _test_game_state_constants() -> void:

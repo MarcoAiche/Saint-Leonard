@@ -189,6 +189,33 @@ func _physics_process(delta: float) -> void:
 	_hand_and_model(delta, dir)
 
 
+func _footstep_surface() -> String:
+	if on_stand != null:
+		return "wood"
+	var g := get_tree().current_scene
+	if g != null:
+		if g.has_method("inside_own_house") and g.inside_own_house(global_position):
+			return "wood"
+		var hall_n: Node = g.get("hall")
+		if hall_n != null and hall_n.has_method("inside") and hall_n.inside(global_position):
+			return "wood"
+		var gh_n: Node = g.get("gasthaus")
+		if gh_n != null and gh_n.has_method("inside") and gh_n.inside(global_position):
+			return "wood"
+		var w: Node = g.get("world")
+		if w != null:
+			if w.has_method("road_info"):
+				var ri: Dictionary = w.road_info(Vector2(global_position.x, global_position.z), 4.5)
+				var tier: int = int(ri.get("tier", 0))
+				if tier in [1, 2]:
+					return "asphalt"
+				if tier in [3, 4]:
+					return "dirt"
+			if w.has_method("kind_at") and str(w.kind_at(global_position.x, global_position.z)) == "farmland":
+				return "dirt"
+	return "grass"
+
+
 func _hand_and_model(delta: float, dir: Vector3) -> void:
 	var fp := camera_rig and camera_rig.first_person
 	var aiming := hand and hand.aiming
@@ -212,7 +239,8 @@ func _hand_and_model(delta: float, dir: Vector3) -> void:
 	model.rotation.y = lerp_angle(model.rotation.y, want, 1.0 - exp(-12.0 * delta))
 	var hspeed := Vector2(velocity.x, velocity.z).length()
 	if model.animate(delta, hspeed, is_on_floor(), aiming or (hand and hand.is_weapon(hand.slot) and fp), on_stand != null, hand and hand.action != "", hand and hand.reloading()) > 0.0:
-		_step_sound.pitch_scale = randf_range(0.85, 1.15)
+		_step_sound.stream = Sfx.footstep_surface(_footstep_surface())
+		_step_sound.pitch_scale = randf_range(0.92, 1.10)
 		_step_sound.volume_db = -14.0 if crouched else -6.0
 		_step_sound.play()
 	model.scale.y = lerpf(model.scale.y, 0.72 if crouched else 1.0, 0.2)

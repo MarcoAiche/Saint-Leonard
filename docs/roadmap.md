@@ -125,6 +125,7 @@
 - [ ] **Night lighting (`COUSIN_BACKLOG.md` #5):** clean village street lamps, gas station canopy/shop lights, house door & window lights.
 - [ ] **Gameplay depth:** NPCs Hubert & Bibi (#25), moonshine 10-l vat/tarp polish (#24), weapon progression (#20), Snus (#30).
 - [x] **Realistic distant gunshot/explosion audio (#26):** speed-of-sound propagation delay, distance low-pass cutoff, double valley echo, spatialized bazooka blasts (`scripts/audio/distant_audio.gd`, `sfx.gd`, `game.gd`).
+- [x] **Real mono MP3 sound pack (29 clips, ~328 KB):** weapons, cannon, explosions, distant echo, surface-aware footsteps (`grass`, `asphalt`, `wood`, `dirt`), cough, gulp, burp, thump, car door, repair clank, police siren (`assets/audio/{weapons,player,vehicles}/`, raw pack archived outside repo). *(Still synthesized: horn, reload, campfire, rain, deer call.)*
 - [x] **Spawn-under-car fix:** save safe beside-the-door exit position when quitting in a vehicle + overlap safety check on spawn (`scripts/game.gd`).
 - [ ] **UI/UX polish (#16)** & in-game **"Fehler melden" button** (#19).
 - [ ] *(Backlog / optional)* True `PhysicalBone3D` ragdoll once animal rigs have scale `1.0` applied (`COUSIN_BACKLOG.md` #1).

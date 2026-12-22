@@ -1576,6 +1576,7 @@ func on_vehicle_repaired(msg: String) -> void:
 	GameState.truck["damage"] = 0.0
 	if car and is_instance_valid(car):
 		car.broken = false
+		Sfx.play_3d(car, Sfx.repair_clank(), 0.0, randf_range(0.95, 1.05))
 	hud.toast(msg, 2.5)
 
 
@@ -1589,8 +1590,10 @@ func use_repair_kit() -> void:
 		return
 	var new_dmg := RepairLogic.apply_kit_repair(dmg)
 	GameState.truck["damage"] = new_dmg
-	if car and is_instance_valid(car) and new_dmg < 0.99:
-		car.broken = false
+	if car and is_instance_valid(car):
+		if new_dmg < 0.99:
+			car.broken = false
+		Sfx.play_3d(car, Sfx.repair_clank(), 0.0, randf_range(0.95, 1.05))
 	hud.toast("Not-Reparatur fertig (Schaden: %d%%)" % int(round(new_dmg * 100.0)), 2.5)
 
 
@@ -2652,7 +2655,7 @@ func _fire_cannon(n: Node3D) -> void:
 	var hit := space.intersect_ray(q)
 	var blast_pos: Vector3 = hit.position if hit else (muzzle + dir * 240.0)
 	var direct_animal: Animal = hit.collider as Animal if (hit and hit.collider is Animal) else null
-	Sfx.play_3d_distance(n, Sfx.explosion(), Sfx.gunshot_distant(), 8.0, 0.7)
+	Sfx.play_3d_distance(n, Sfx.cannon_fire(), Sfx.explosion_distant(), 8.0, 0.95, DistantAudio.BOOM_MAX_DIST, DistantAudio.BOOM_FAR_THRESHOLD)
 	GameState.make_noise(n.global_position, 900.0, "shot")
 	Animal.notify_gunshot(get_tree(), muzzle, blast_pos, 220.0, 220.0, player)
 	_bazooka_blast(blast_pos, 2.6, 900.0, direct_animal)

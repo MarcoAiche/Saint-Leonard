@@ -21,8 +21,35 @@ static func _wav(samples: PackedFloat32Array, loop := false) -> AudioStreamWAV:
 	return wav
 
 
-## Kurzer Schritt: gefiltertes Rauschen mit schnellem Abklingen
-static func footstep() -> AudioStreamWAV:
+## Lädt eine echte Audio-Datei (MP3/OGG) aus assets/audio/, setzt optional loop, mit Cache.
+static func _load_audio(cache_key: String, path: String, loop := false) -> AudioStream:
+	if _cache.has(cache_key):
+		return _cache[cache_key]
+	if ResourceLoader.exists(path):
+		var s := load(path) as AudioStream
+		if s != null:
+			if loop:
+				if s is AudioStreamMP3:
+					(s as AudioStreamMP3).loop = true
+				elif s is AudioStreamOggVorbis:
+					(s as AudioStreamOggVorbis).loop = true
+			_cache[cache_key] = s
+			return s
+	return null
+
+
+## Kurzer Schritt (Standard: Gras)
+static func footstep() -> AudioStream:
+	return footstep_surface("grass")
+
+
+## Schritt je Untergrund: grass, asphalt, wood, dirt (3 zufällige Varianten)
+static func footstep_surface(surface: String) -> AudioStream:
+	var surf := surface if surface in ["grass", "asphalt", "wood", "dirt"] else "grass"
+	var idx := randi() % 3
+	var real := _load_audio("step_%s_%d" % [surf, idx], "res://assets/audio/player/footstep_%s_%d.mp3" % [surf, idx])
+	if real != null:
+		return real
 	if _cache.has("step"):
 		return _cache["step"]
 	var n := int(RATE * 0.09)
@@ -39,8 +66,11 @@ static func footstep() -> AudioStreamWAV:
 	return _cache["step"]
 
 
-## Autotür: dumpfer Schlag
-static func door() -> AudioStreamWAV:
+## Autotür: echtes MP3 mit Synth-Fallback
+static func door() -> AudioStream:
+	var real := _load_audio("door_real", "res://assets/audio/vehicles/car_door.mp3")
+	if real != null:
+		return real
 	if _cache.has("door"):
 		return _cache["door"]
 	var n := int(RATE * 0.25)
@@ -55,6 +85,14 @@ static func door() -> AudioStreamWAV:
 		s[i] = (lp * 3.0 + sin(TAU * 70.0 * t) * 0.5) * exp(-t * 22.0)
 	_cache["door"] = _wav(s)
 	return _cache["door"]
+
+
+## Werkzeug-/Reparatur-Klacken
+static func repair_clank() -> AudioStream:
+	var real := _load_audio("repair_clank", "res://assets/audio/vehicles/repair_clank.mp3")
+	if real != null:
+		return real
+	return click()
 
 
 ## Hupe: zwei Rechtecktöne
@@ -253,18 +291,40 @@ static func play_3d_distance(parent: Node3D, near_stream: AudioStream, distant_s
 
 ## Vorwärmen häufiger Sounds beim Start, damit der erste Schuss/Knall nicht ruckelt.
 static func prewarm() -> void:
-	footstep()
+	for surf in ["grass", "asphalt", "wood", "dirt"]:
+		for idx in 3:
+			_load_audio("step_%s_%d" % [surf, idx], "res://assets/audio/player/footstep_%s_%d.mp3" % [surf, idx])
 	door()
+	repair_clank()
 	horn()
 	click()
+	for w in ["pistol", "shotgun", "bolt_action", "assault_rifle", "sniper", "bazooka"]:
+		gunshot_weapon(w)
 	gunshot()
 	gunshot_distant()
+	cannon_fire()
 	explosion()
 	explosion_distant()
+	cough()
+	gulp()
+	burp()
+	thump()
 
 
 ## Differenziertes Waffen-Audio je Waffentyp
-static func gunshot_weapon(slot: String) -> AudioStreamWAV:
+static func gunshot_weapon(slot: String) -> AudioStream:
+	var real_map := {
+		pistol = "res://assets/audio/weapons/gun_pistol.mp3",
+		shotgun = "res://assets/audio/weapons/gun_shotgun.mp3",
+		bolt_action = "res://assets/audio/weapons/gun_bolt_action.mp3",
+		assault_rifle = "res://assets/audio/weapons/gun_assault_rifle.mp3",
+		sniper = "res://assets/audio/weapons/gun_sniper.mp3",
+		bazooka = "res://assets/audio/weapons/gun_bazooka.mp3",
+	}
+	if real_map.has(slot):
+		var real := _load_audio("gun_real_" + slot, str(real_map[slot]))
+		if real != null:
+			return real
 	var key := "gun_" + slot
 	if _cache.has(key):
 		return _cache[key]
@@ -324,8 +384,11 @@ static func campfire() -> AudioStreamWAV:
 	return _cache["campfire"]
 
 
-## Gewehrschuss: lauter Knall mit Nachhall
-static func gunshot() -> AudioStreamWAV:
+## Gewehrschuss: echtes MP3 mit Synth-Fallback
+static func gunshot() -> AudioStream:
+	var real := _load_audio("shot_real", "res://assets/audio/weapons/gun_bolt_action.mp3")
+	if real != null:
+		return real
 	if _cache.has("shot"):
 		return _cache["shot"]
 	var n := int(RATE * 1.4)
@@ -369,8 +432,19 @@ static func reload_sound() -> AudioStreamWAV:
 	return _cache["reload"]
 
 
+## Kanonenschuss: echtes MP3 mit Fallback auf Explosion
+static func cannon_fire() -> AudioStream:
+	var real := _load_audio("cannon_fire", "res://assets/audio/weapons/cannon_fire.mp3")
+	if real != null:
+		return real
+	return explosion()
+
+
 ## Husten
-static func cough() -> AudioStreamWAV:
+static func cough() -> AudioStream:
+	var real := _load_audio("cough_real", "res://assets/audio/player/cough.mp3")
+	if real != null:
+		return real
 	if _cache.has("cough"):
 		return _cache["cough"]
 	var n := int(RATE * 0.9)
@@ -392,8 +466,11 @@ static func cough() -> AudioStreamWAV:
 	return _cache["cough"]
 
 
-## Explosion (Brennkessel)
-static func explosion() -> AudioStreamWAV:
+## Explosion (Brennkessel / Bazooka)
+static func explosion() -> AudioStream:
+	var real := _load_audio("boom_real", "res://assets/audio/weapons/explosion.mp3")
+	if real != null:
+		return real
 	if _cache.has("boom"):
 		return _cache["boom"]
 	var n := int(RATE * 2.5)
@@ -411,7 +488,10 @@ static func explosion() -> AudioStreamWAV:
 
 
 ## Ferner Schuss: tiefpassgefilterter Knall mit doppeltem Tal-Nachhall
-static func gunshot_distant() -> AudioStreamWAV:
+static func gunshot_distant() -> AudioStream:
+	var real := _load_audio("shot_far_real", "res://assets/audio/weapons/gun_distant.mp3")
+	if real != null:
+		return real
 	if _cache.has("shot_far"):
 		return _cache["shot_far"]
 	var n := int(RATE * 1.35)
@@ -432,7 +512,10 @@ static func gunshot_distant() -> AudioStreamWAV:
 
 
 ## Ferne Explosion: dumpfes Grollen mit Nachhall
-static func explosion_distant() -> AudioStreamWAV:
+static func explosion_distant() -> AudioStream:
+	var real := _load_audio("boom_far_real", "res://assets/audio/weapons/explosion_distant.mp3")
+	if real != null:
+		return real
 	if _cache.has("boom_far"):
 		return _cache["boom_far"]
 	var n := int(RATE * 3.0)
@@ -449,8 +532,11 @@ static func explosion_distant() -> AudioStreamWAV:
 	return _cache["boom_far"]
 
 
-## Polizeisirene (österreichisches Tatütata) als Schleife
-static func siren() -> AudioStreamWAV:
+## Polizeisirene (echtes MP3 als Schleife, bereit für Phase F)
+static func siren() -> AudioStream:
+	var real := _load_audio("siren_real", "res://assets/audio/vehicles/police_siren.mp3", true)
+	if real != null:
+		return real
 	if _cache.has("siren"):
 		return _cache["siren"]
 	var dur := 2.0
@@ -617,7 +703,10 @@ static func shutter() -> AudioStreamWAV:
 
 
 ## Schluck (Trinken)
-static func gulp() -> AudioStreamWAV:
+static func gulp() -> AudioStream:
+	var real := _load_audio("gulp_real", "res://assets/audio/player/gulp.mp3")
+	if real != null:
+		return real
 	if _cache.has("gulp"):
 		return _cache["gulp"]
 	var n := int(RATE * 0.9)
@@ -743,7 +832,10 @@ static func hiccup() -> AudioStreamWAV:
 
 
 ## Plumps (Hinfallen)
-static func thump() -> AudioStreamWAV:
+static func thump() -> AudioStream:
+	var real := _load_audio("thump_real", "res://assets/audio/player/thump.mp3")
+	if real != null:
+		return real
 	if _cache.has("thump"):
 		return _cache["thump"]
 	var n := int(RATE * 0.4)
@@ -761,7 +853,10 @@ static func thump() -> AudioStreamWAV:
 
 
 ## Rülpser
-static func burp() -> AudioStreamWAV:
+static func burp() -> AudioStream:
+	var real := _load_audio("burp_real", "res://assets/audio/player/burp.mp3")
+	if real != null:
+		return real
 	if _cache.has("burp"):
 		return _cache["burp"]
 	var n := int(RATE * 0.7)
