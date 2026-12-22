@@ -261,7 +261,7 @@ static func shop(game: Node, id: String) -> void:
 				game.buy_house(i)
 				reopen.call(), not owned and GameState.can_pay(h.price))
 	if id == "gas":
-		text(body, "Tanken: mit dem Pickup an die Zapfsäule fahren und [F] drücken.", 14)
+		text(body, "Tanken & Reparieren: mit dem Fahrzeug an die Tankstelle fahren und [F] drücken.", 14)
 
 
 # ------------------------------------------------------------------ Werkstatt (entfernt)

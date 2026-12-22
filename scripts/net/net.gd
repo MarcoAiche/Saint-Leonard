@@ -18,7 +18,7 @@ signal chat(from: String, text: String)
 signal peers_changed  # Name, Kleidung oder Lobby-Status eines Mitspielers geändert
 signal economy_updated(msg: String)
 
-const VERSION := "0.7"
+const VERSION := "0.8"
 const PORT := 24680
 const MAX_PLAYERS := 16
 const SEND_RATE := 15.0
@@ -940,6 +940,66 @@ func _req_ff_hit(target_peer_id: int) -> void:
 func _knockdown_hit(shooter_name: String) -> void:
 	if game != null and game.has_method("on_friendly_fire_hit"):
 		game.on_friendly_fire_hit(shooter_name)
+
+
+# ------------------------------------------------------------------ Reparatur & Freunde tragen
+
+func request_repair(damage: float) -> void:
+	if is_client() and connected_ok():
+		_req_repair.rpc_id(1, damage)
+
+
+@rpc("any_peer", "reliable")
+func _req_repair(damage: float) -> void:
+	if not is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not peers.has(id) or not RepairLogic.needs_repair(damage):
+		return
+	var owner_key := str(peers[id].get("owner_key", peers[id].name))
+	var prof: Dictionary = profiles.get(owner_key, {})
+	var cost := RepairLogic.repair_cost(damage)
+	var wallet := int(prof.get("money", 0))
+	if wallet < cost:
+		_repair_sync.rpc_id(id, wallet, false, "Zu wenig Geld ($%d benötigt)" % cost)
+		return
+	prof["money"] = wallet - cost
+	profiles[owner_key] = prof
+	GameState.save_game()
+	_repair_sync.rpc_id(id, int(prof["money"]), true, "Fahrzeug repariert! (-$%d)" % cost)
+
+
+@rpc("authority", "reliable")
+func _repair_sync(new_money: int, ok: bool, msg: String) -> void:
+	GameState.money = new_money
+	GameState.money_changed.emit(GameState.money)
+	if ok and game != null and game.has_method("on_vehicle_repaired"):
+		game.on_vehicle_repaired(msg)
+	elif not msg.is_empty() and game != null and game.get("hud") != null:
+		game.hud.toast(msg, 2.5)
+
+
+func carry_friend_cmd(target_peer_id: int, action: String, pos: Vector3 = Vector3.ZERO) -> void:
+	if is_client() and connected_ok() and target_peer_id > 0:
+		_req_carry_friend.rpc_id(1, target_peer_id, action, pos)
+
+
+@rpc("any_peer", "reliable")
+func _req_carry_friend(target_peer_id: int, action: String, pos: Vector3) -> void:
+	if not is_server():
+		return
+	if not action in ["pickup", "move", "drop", "load_bed"]:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not peers.has(sender_id) or not peers.has(target_peer_id) or sender_id == target_peer_id:
+		return
+	_carry_friend_evt.rpc_id(target_peer_id, sender_id, str(peers[sender_id].name), action, pos)
+
+
+@rpc("authority", "reliable")
+func _carry_friend_evt(carrier_id: int, carrier_name: String, action: String, pos: Vector3) -> void:
+	if game != null and game.has_method("on_carry_friend_evt"):
+		game.on_carry_friend_evt(carrier_id, carrier_name, action, pos)
 
 
 # ------------------------------------------------------------------ Chat

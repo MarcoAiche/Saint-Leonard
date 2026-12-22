@@ -606,6 +606,7 @@ func _build_props() -> void:
 			_box(gnode, Vector3(0.9, 1.8, 0.6), pump + Vector3(0, 0.9, 0), Color(0.9, 0.2, 0.15), true, gyaw)
 			_box(gnode, Vector3(0.7, 0.4, 0.62), pump + Vector3(0, 1.4, 0), Color(0.2, 0.2, 0.22), false, gyaw)
 			I.add(pump + Vector3(0, 1, 0), 7.0, func(): return game.fuel_prompt(), func(): game.refuel(), func(): game.truck_near(pump, 9.0))
+			I.add(pump + Vector3(4.0, 1.0, 0.0), 8.5, func(): return game.repair_prompt(), func(): game.repair_at_gas_station(), func(): return game.truck_near(pump + Vector3(4.0, 0.0, 0.0), 11.0) and RepairLogic.needs_repair(float(GameState.truck.get("damage", 0.0))))
 		var shop_p: Vector3 = gas.shop
 		_box(gnode, Vector3(9, 3.4, 6), Vector3(shop_p.x, world.height_at(shop_p.x, shop_p.z) + 1.5, shop_p.z), Color(0.92, 0.90, 0.85), true, gyaw)
 		var side: Vector2 = gas.side
@@ -733,6 +734,8 @@ func _setup_gas_station_node(I: Interactions, gas_sn: Node3D, is_primary: bool) 
 	var gas_outfit := {model_path = "res://assets/characters/modular/men_casual_hoodie.gltf"} if is_primary else {model_path = "res://assets/characters/modular/men_beach.gltf"}
 	_npc_local(gas_sn, npc_name, gas_door_local, 0.0, gas_outfit)
 	I.add(gas_door_local, 3.5 * s, "Tankstelle (Shop)", func(): game.open_shop("gas"), null, gas_sn)
+	var repair_local := Vector3(-12.5, 4.87, -6.5) * s
+	I.add(repair_local, 8.5 * s, func(): return game.repair_prompt(), func(): game.repair_at_gas_station(), func(): return game.truck_near(gas_sn.global_transform * repair_local, 11.0 * s) and RepairLogic.needs_repair(float(GameState.truck.get("damage", 0.0))), gas_sn)
 	_slot_machine_local(gas_sn, Vector3(-9.5, 3.87, -14.2) * s)
 	if is_primary:
 		gas.door = gas_sn.global_transform * gas_door_local

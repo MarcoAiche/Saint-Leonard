@@ -51,6 +51,7 @@ const ITEMS := {
 	"empty_keg": {name = "Leerer 10-l-Bottich", kind = "tool", price = 45, shops = ["bauhaus"]},
 	"empty_bottle": {name = "Leere Flasche", kind = "tool", price = 2, shops = ["super", "bauhaus"]},
 	"jerrycan": {name = "Reservekanister (20 l)", kind = "tool", price = 45, shops = ["gas"]},
+	"repair_kit": {name = "Werkzeugkoffer (Reparatur)", kind = "tool", price = 95, shops = ["gas", "bauhaus"]},
 	# Bauhaus: zum Aufstellen
 	"still": {name = "Brennkessel-Bausatz", kind = "placeable", price = 450, shops = []},
 	"still_pot": {name = "Kupferkessel (Teil 1)", kind = "placeable", price = 280, shops = ["bauhaus"]},

@@ -24,6 +24,7 @@ func _init() -> void:
 		_save_mgr.call("remove_dir_recursive", tmp_root)
 	_test_ownership_rules()
 	_test_economy_rules()
+	_test_repair_logic()
 	_test_game_state_constants()
 	print("UNIT TESTS FERTIG: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -258,6 +259,28 @@ func _test_economy_rules() -> void:
 	_assert_eq(int(eco.call("death_cash_loss", 55)), 5, "death cash loss 10% of 55 = 5 (floor)")
 	_assert_eq(int(eco.call("death_cash_loss", 0)), 0, "death cash loss of 0 = 0")
 	_assert_eq(int(eco.call("death_cash_loss", -20)), 0, "death cash loss of negative = 0")
+
+
+func _test_repair_logic() -> void:
+	var rl: GDScript = ResourceLoader.load("res://scripts/vehicles/repair_logic.gd", "", ResourceLoader.CACHE_MODE_IGNORE) as GDScript
+	_assert_true(rl != null, "repair_logic.gd loads standalone as GDScript")
+	if rl == null:
+		return
+	_assert_true(not bool(rl.call("needs_repair", 0.0)), "needs_repair false at 0.0")
+	_assert_true(not bool(rl.call("needs_repair", 0.005)), "needs_repair false below eps")
+	_assert_true(bool(rl.call("needs_repair", 0.1)), "needs_repair true at 0.1")
+	_assert_eq(int(rl.call("repair_cost", 0.0)), 0, "repair_cost 0 when healthy")
+	_assert_eq(int(rl.call("repair_cost", 0.02)), 15, "repair_cost uses min cost 15")
+	_assert_eq(int(rl.call("repair_cost", 0.5)), 125, "repair_cost 50% = 125")
+	_assert_eq(int(rl.call("repair_cost", 1.0)), 250, "repair_cost 100% = 250")
+	_assert_true(absf(float(rl.call("apply_kit_repair", 0.8)) - 0.3) < 0.001, "apply_kit_repair reduces 0.8 -> 0.3")
+	_assert_eq(float(rl.call("apply_kit_repair", 0.2)), 0.0, "apply_kit_repair clamps at 0.0")
+
+	var eco: GDScript = ResourceLoader.load("res://scripts/core/economy.gd", "", ResourceLoader.CACHE_MODE_IGNORE) as GDScript
+	if eco != null:
+		_assert_true(bool((eco.call("validate_buy", 200, "repair_kit", "gas", 1) as Dictionary).get("ok", false)), "repair_kit allowed at gas station")
+		_assert_true(bool((eco.call("validate_buy", 200, "repair_kit", "bauhaus", 1) as Dictionary).get("ok", false)), "repair_kit allowed at bauhaus")
+		_assert_true(not bool((eco.call("validate_buy", 200, "repair_kit", "gun", 1) as Dictionary).get("ok", false)), "repair_kit rejected at gun shop")
 
 
 func _test_game_state_constants() -> void:

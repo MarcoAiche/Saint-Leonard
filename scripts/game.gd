@@ -60,6 +60,8 @@ var _default_player_pos := Vector3.ZERO
 var _default_player_yaw := 0.0
 var _dead := false
 var _death_t := 0.0
+var carrying_friend_id := 0
+var _carry_friend_sync_t := 0.0
 
 
 func _ready() -> void:
@@ -595,6 +597,7 @@ func _start_game() -> void:
 		car.set_meta("_cargo_lost_connected", true)
 		car.cargo_lost.connect(func(_n): hud.toast("Ladung verloren! (Spanngurte im Bauhaus)", 3.0))
 	interactions.add(Vector3(0, 0.5, 0), 3.2, "Fahrzeug aufstellen [E]", func(): car.respawn_safe(fb_car_pos, fb_car_yaw), func(): seat == "" and car.global_basis.y.y < 0.65, car)
+	interactions.add(Vector3(0, 0.9, 1.4), 2.2, "Werkzeugkoffer benutzen (-50% Schaden)", func(): use_repair_kit(), func(): return seat == "" and RepairLogic.needs_repair(float(GameState.truck.get("damage", 0.0))) and GameState.has("repair_kit"), car)
 	interactions.add(Vector3(0, 0.9, 1.8), 2.0, func(): return "Fahrzeug-Schloss: %s" % Ownership.lock_label(GameState.vehicle_lock_mode), func(): _cycle_vehicle_lock(), func(): return seat == "", car)
 	refresh_parked_trucks()
 
@@ -737,6 +740,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	elif seat == "driver":
 		_vehicle_input(event)
+		if event.is_action_pressed("slot_1") or event.is_action_pressed("slot_2") or event.is_action_pressed("slot_3") or event.is_action_pressed("slot_4") or event.is_action_pressed("slot_5") or event.is_action_pressed("slot_6") or event.is_action_pressed("slot_7") or event.is_action_pressed("slot_9") or event.is_action_pressed("reload"):
+			_foot_input(event)
+	elif seat != "":
+		_foot_input(event)
 	elif seat == "":
 		_foot_input(event)
 	if event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not hud.map_open():
@@ -1039,6 +1046,11 @@ func _interact() -> void:
 	if seat != "":
 		exit_vehicle()
 		return
+	if carrying_friend_id > 0:
+		Net.carry_friend_cmd(carrying_friend_id, "drop", player.global_position + player.facing * 1.2)
+		carrying_friend_id = 0
+		hud.toast("Freund abgelegt", 1.8)
+		return
 	if player.carrying:
 		_drop_carried()
 		return
@@ -1081,6 +1093,12 @@ func _update_interaction() -> String:
 		return "[F] Aufstehen" + (" und auszahlen   (Pokertisch: Esc schließt das Fenster)" if casino.at_poker else "")
 	if seat != "":
 		return "[F] Aussteigen"
+	if carrying_friend_id > 0:
+		var rp_c: RemotePlayer = remote_players.get(carrying_friend_id)
+		var cname: String = rp_c.player_name if rp_c != null else "Freund"
+		if car and car.global_position.distance_to(player.global_position) < 4.5 and car.has_open_bed():
+			return "[G] %s auf die Ladefläche laden   [F] Ablegen" % cname
+		return "[F] %s ablegen" % cname
 	if player.carrying:
 		if car.global_position.distance_to(player.global_position) < 5.0 and not car.get_cargo_slots().is_empty():
 			return "[G] Auf die Ladefläche laden   [F] Ablegen"
@@ -1110,6 +1128,9 @@ func _update_interaction() -> String:
 	var keg := _nearest_keg(2.8)
 	if keg:
 		return "[G] %s aufheben / tragen" % Items.display(str(keg.get_meta("kind", "moonshine_keg")))
+	var uncons := _nearest_unconscious_friend(2.8)
+	if uncons != null:
+		return "[G] %s tragen (ohnmächtig)" % uncons.player_name
 	if atv and player.global_position.distance_to(atv.global_position) < ENTER_DISTANCE:
 		return "[F] Golf-Cart fahren / Einsteigen"
 	if door_d < 2.2:
@@ -1169,7 +1190,29 @@ func _set_keg_carry_offset(keg: Node3D, on: bool) -> void:
 			(child as Node3D).position.z = 0.28 if on else 0.0
 
 
+func _nearest_unconscious_friend(r: float) -> RemotePlayer:
+	var best: RemotePlayer = null
+	var bd := r
+	for id in remote_players:
+		var rp: RemotePlayer = remote_players[id]
+		if not is_instance_valid(rp) or (rp.flags & 8) == 0:
+			continue
+		var d: float = rp.global_position.distance_to(player.global_position)
+		if d < bd:
+			bd = d
+			best = rp
+	return best
+
+
 func _cargo_action() -> void:
+	if carrying_friend_id > 0:
+		if car and car.global_position.distance_to(player.global_position) < 4.5 and car.has_open_bed():
+			Net.carry_friend_cmd(carrying_friend_id, "load_bed", car.global_position)
+			carrying_friend_id = 0
+			hud.toast("Freund auf die Ladefläche geladen!", 2.2)
+		else:
+			hud.toast("Näher an den Pickup gehen", 1.5)
+		return
 	if player.carrying:
 		if car.global_position.distance_to(player.global_position) < 5.0 and car.has_space():
 			var n := player.carrying
@@ -1196,6 +1239,13 @@ func _cargo_action() -> void:
 		player.carrying = keg
 		player.hand.select("none")
 		hud.toast("Fass aufgenommen")
+		return
+	var uncons := _nearest_unconscious_friend(2.8)
+	if uncons != null:
+		carrying_friend_id = uncons.peer_id
+		player.hand.select("none")
+		Net.carry_friend_cmd(carrying_friend_id, "pickup", player.global_position)
+		hud.toast("Du trägst %s" % uncons.player_name, 2.0)
 		return
 	if car.global_position.distance_to(player.global_position) < 5.0 and not car.cargo.is_empty():
 		var n := car.unload_last()
@@ -1479,6 +1529,75 @@ func refuel() -> void:
 		return
 	GameState.truck.fuel = cap
 	hud.toast("Vollgetankt: $%d" % cost)
+
+
+func repair_prompt() -> String:
+	var dmg := float(GameState.truck.get("damage", 0.0))
+	if not RepairLogic.needs_repair(dmg):
+		return ""
+	return "Fahrzeug reparieren ($%d)" % RepairLogic.repair_cost(dmg)
+
+
+func repair_at_gas_station() -> void:
+	var dmg := float(GameState.truck.get("damage", 0.0))
+	if not RepairLogic.needs_repair(dmg):
+		hud.toast("Fahrzeug ist in Ordnung")
+		return
+	if Net.is_client():
+		Net.request_repair(dmg)
+		return
+	var cost := RepairLogic.repair_cost(dmg)
+	if not GameState.pay(cost):
+		hud.toast("Zu wenig Geld ($%d benötigt)" % cost)
+		return
+	on_vehicle_repaired("Fahrzeug repariert! (-$%d)" % cost)
+
+
+func on_vehicle_repaired(msg: String) -> void:
+	GameState.truck["damage"] = 0.0
+	if car and is_instance_valid(car):
+		car.broken = false
+	hud.toast(msg, 2.5)
+
+
+func use_repair_kit() -> void:
+	var dmg := float(GameState.truck.get("damage", 0.0))
+	if not RepairLogic.needs_repair(dmg):
+		hud.toast("Fahrzeug ist in Ordnung")
+		return
+	if not GameState.take("repair_kit"):
+		hud.toast("Kein Werkzeugkoffer dabei")
+		return
+	var new_dmg := RepairLogic.apply_kit_repair(dmg)
+	GameState.truck["damage"] = new_dmg
+	if car and is_instance_valid(car) and new_dmg < 0.99:
+		car.broken = false
+	hud.toast("Not-Reparatur fertig (Schaden: %d%%)" % int(round(new_dmg * 100.0)), 2.5)
+
+
+func on_carry_friend_evt(carrier_id: int, carrier_name: String, action: String, pos: Vector3) -> void:
+	if player == null:
+		return
+	if action != "drop" and player.passed_out <= 0.0:
+		return
+	match action:
+		"pickup":
+			hud.toast("%s hebt dich auf!" % carrier_name, 2.2)
+		"move":
+			player.global_position = pos
+			player.velocity = Vector3.ZERO
+		"drop":
+			player.global_position = Vector3(pos.x, world.height_at(pos.x, pos.z) + 0.3, pos.z)
+			player.velocity = Vector3.ZERO
+			player.reset_physics_interpolation()
+			hud.toast("%s hat dich abgelegt" % carrier_name, 2.2)
+		"load_bed":
+			var rt: Truck = remote_trucks.get(carrier_id)
+			if rt != null and is_instance_valid(rt):
+				var bed_seats: Array = rt.get_seats().keys().filter(func(s): return str(s).begins_with("bed") and not rt.occupants.has(s))
+				if not bed_seats.is_empty():
+					enter_vehicle(rt, str(bed_seats[0]))
+					hud.toast("%s hat dich auf die Ladefläche geladen!" % carrier_name, 2.5)
 
 
 func use_jerrycan() -> void:
@@ -2413,7 +2532,10 @@ func _on_shot(from: Vector3, dir: Vector3) -> void:
 	Net.fx("shot", from)
 	var space := get_world_3d().direct_space_state
 	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 700.0, 1 | 4 | 8 | 16 | 32)
-	q.exclude = [player.get_rid()]
+	var excl: Array[RID] = [player.get_rid()]
+	if seat_truck != null and is_instance_valid(seat_truck):
+		excl.append(seat_truck.get_rid())
+	q.exclude = excl
 	var hit := space.intersect_ray(q)
 	var impact_pt: Vector3 = hit.position if hit else from + dir * 200.0
 	var r_noise: float = player.hand.current_noise_radius()
@@ -2801,6 +2923,17 @@ func _process(delta: float) -> void:
 		_process_butcher_dropzones(_dropzone_t)
 		_dropzone_t = 0.0
 	_tick_permanent_stills(delta)
+	if seat != "" and player != null and player.hand != null:
+		player.hand.process_hand(delta, not hud.menus_open() and not hud.map_open() and player.passed_out <= 0.0, false, false)
+	if carrying_friend_id > 0:
+		var rp_carry: RemotePlayer = remote_players.get(carrying_friend_id)
+		if rp_carry == null or not is_instance_valid(rp_carry) or (rp_carry.flags & 8) == 0:
+			carrying_friend_id = 0
+		else:
+			_carry_friend_sync_t -= delta
+			if _carry_friend_sync_t <= 0.0:
+				_carry_friend_sync_t = 0.1
+				Net.carry_friend_cmd(carrying_friend_id, "move", player.global_position + Vector3(0.0, 0.85, 0.0) - player.facing * 0.4)
 	_safety_t -= delta
 	var run_safety := _safety_t <= 0.0
 	if run_safety:
@@ -2872,7 +3005,7 @@ func _process(delta: float) -> void:
 		if GameState.truck.fuel <= 0.0:
 			hud.set_alert("Tank leer! Reservekanister oder Pannenhilfe (Handy)")
 		elif car.broken:
-			hud.set_alert("Motorschaden! Werkstatt oder Pannenhilfe (Handy)")
+			hud.set_alert("Motorschaden! Tankstelle, Werkzeugkoffer oder Pannenhilfe (Handy)")
 	if waypoint != Vector2.INF and pos2.distance_to(waypoint) < 15.0:
 		set_waypoint(Vector2.INF)
 		hud.toast("Ziel erreicht")
@@ -3181,6 +3314,8 @@ func on_remote_truck(id: int, xf: Transform3D, vel: Vector3, look: Dictionary) -
 
 
 func _on_player_left(id: int) -> void:
+	if id == carrying_friend_id:
+		carrying_friend_id = 0
 	if remote_players.has(id):
 		Animal.threats.erase(remote_players[id])
 		spawner.players.erase(remote_players[id])

@@ -80,15 +80,15 @@
 **Goal:** Align vehicles with finalized decisions (no upgrades, repairs at 2 gas stations) and finish key co-op driving/hunting interactions.
 
 **Tasks**
-- [ ] **Remove truck upgrading/garage feature** cleanly (hide/remove garage upgrade UI & dead upgrade logic; keep vehicle paint/basic catalog if still desired).
-- [ ] Verify **both gas stations** exist and sell fuel + snacks + limited cigs/alcohol (Q13b).
-- [ ] Add modular **gas-station vehicle repair** (`RepairStation`): drive into bay at either gas station → repair damage for cash (server-validated). Add optional portable **repair kit** item for partial roadside fixes.
-- [ ] Add **slope park brake** so parked pickups/ATVs never roll downhill (`scripts/vehicles/vehicle.gd`, `truck.gd`, `atv.gd`).
-- [ ] Add **roadkill** (speed-based damage + carcass impulse, synced in co-op).
-- [ ] Enable **shooting from any vehicle seat** (#7).
-- [ ] Enable **carrying unconscious friends & loading them into the pickup bed** (#13).
-- [ ] Confirm **first-person on foot / third-person while driving** camera behavior.
-- [ ] Check multiplayer sync of cargo & carcasses on moving pickups (Host/Client).
+- [x] **Remove truck upgrading/garage feature** cleanly (`UPGRADES := {}`, `Menus.garage` removed, Motorschaden/shop hints updated).
+- [x] Verify **both gas stations** exist and sell fuel + snacks + limited cigs/alcohol (`Tankstelle` + `TankstelleShell` in `landmarks.gd`).
+- [x] Add modular **gas-station vehicle repair** (`scripts/vehicles/repair_logic.gd` + repair bay at both gas stations, server-validated `Net.request_repair`) + portable **`repair_kit`** item (`gas` & `bauhaus`, `-50%` damage).
+- [x] Add **slope park brake** so parked pickups/ATVs never roll downhill (`Vehicle.parking_brake` in `scripts/vehicles/vehicle.gd`, already active).
+- [x] Add **roadkill** (speed-based damage + carcass impulse, `Vehicle` → `Animal.hit_by_vehicle`, already active).
+- [x] Enable **shooting from any vehicle seat** (#7) — weapon slots/reload/hand processing while seated, raycast excludes `seat_truck`.
+- [x] Enable **carrying unconscious friends & loading them into the pickup bed** (#13) — `[G]` pickup/load, `[F]` drop, server-relayed `carry_friend_cmd`.
+- [x] Confirm **first-person on foot / third-person while driving** camera behavior.
+- [ ] Check multiplayer sync of cargo & carcasses on moving pickups (Host/Client) during **Playtest Gate 1**.
 
 **Done when**
 - [ ] Parked pickup/ATV holds firmly on a steep slope.
