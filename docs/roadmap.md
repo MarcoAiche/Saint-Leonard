@@ -122,8 +122,10 @@
   - Investigate riverbeds/bridges approach (`docs/COUSIN_BACKLOG.md` #2).
 - [x] **FPS Optimization (`40 → 60 FPS` — pass 1, #29):** overlay distance/shadow culling (`_apply_overlay_culling`), `Sfx.prewarm()`, throttled interaction prompt (~12 Hz), cached cannon laser exclude RIDs, skip hidden `big_map` updates, tightened `directional_shadow_max_distance` (`120 m` / `180 m`). *(Re-check `F3` FPS with friends during Gate 1.)*
 - [ ] **3D Assets (#10):** drop in `caravan_big.glb` (replacing placeholder at `300.3, 1536.3`), Bazooka/Cannon `.glb`, casino assets; track every external asset's license (source, license, author, credit needed).
-- [ ] **Night lighting (`COUSIN_BACKLOG.md` #5):** clean village street lamps, gas station canopy/shop lights, house door & window lights.
-- [ ] **Gameplay depth:** NPCs Hubert & Bibi (#25), moonshine 10-l vat/tarp polish (#24), weapon progression (#20), Snus (#30).
+- [x] **Night lighting (`COUSIN_BACKLOG.md` #5):** expanded village street lamps (`6 → 12` along main road, shadow-free & distance-faded), gas station canopy/shop lights, house door & window lights.
+- [x] **Snus (#30):** consumable sold at supermarket & gas station (`15` per tin, `120 s` steady hand + `+30` stamina, no coughing, 3+ stack dizziness).
+- [x] **Important NPC €1,000 penalty (#25):** bullet-only layer-32 hitbox on named NPCs (Hubert, Wirtin Bibi, Tschauli, etc.), server-validated `Net.report_npc_penalty` + heat increase.
+- [ ] **Gameplay depth (remaining):** moonshine 10-l vat/tarp polish (#24), weapon progression (#20).
 - [x] **Realistic distant gunshot/explosion audio (#26):** speed-of-sound propagation delay, distance low-pass cutoff, double valley echo, spatialized bazooka blasts (`scripts/audio/distant_audio.gd`, `sfx.gd`, `game.gd`).
 - [x] **Real mono MP3 sound pack (29 clips, ~328 KB):** weapons, cannon, explosions, distant echo, surface-aware footsteps (`grass`, `asphalt`, `wood`, `dirt`), cough, gulp, burp, thump, car door, repair clank, police siren (`assets/audio/{weapons,player,vehicles}/`, raw pack archived outside repo). *(Still synthesized: horn, reload, campfire, rain, deer call.)*
 - [x] **Spawn-under-car fix:** save safe beside-the-door exit position when quitting in a vehicle + overlap safety check on spawn (`scripts/game.gd`).

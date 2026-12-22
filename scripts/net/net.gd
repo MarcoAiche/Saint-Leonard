@@ -18,7 +18,7 @@ signal chat(from: String, text: String)
 signal peers_changed  # Name, Kleidung oder Lobby-Status eines Mitspielers geändert
 signal economy_updated(msg: String)
 
-const VERSION := "0.8"
+const VERSION := "0.9"
 const PORT := 24680
 const MAX_PLAYERS := 16
 const SEND_RATE := 15.0
@@ -919,6 +919,28 @@ func _economy_sync(new_money: int, new_inv: Dictionary, msg: String, item_id: St
 	if not msg.is_empty() and game != null and game.get("hud") != null:
 		game.hud.toast(msg, 2.5)
 	economy_updated.emit(msg)
+
+
+func report_npc_penalty(npc_name: String) -> void:
+	if is_client() and connected_ok():
+		_req_npc_penalty.rpc_id(1, npc_name)
+
+
+@rpc("any_peer", "reliable")
+func _req_npc_penalty(npc_name: String) -> void:
+	if not is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not peers.has(id) or not Economy.is_important_npc(npc_name):
+		return
+	var owner_key := str(peers[id].get("owner_key", peers[id].name))
+	var prof: Dictionary = profiles.get(owner_key, {})
+	prof["money"] = Economy.apply_npc_penalty(int(prof.get("money", 0)))
+	profiles[owner_key] = prof
+	GameState.police_heat += 3.0
+	GameState.save_game()
+	var msg := "Strafe für Angriff auf %s: -€%d" % [npc_name, Economy.IMPORTANT_NPC_PENALTY]
+	_economy_sync.rpc_id(id, int(prof["money"]), prof.get("inv", {}), msg, "", "", false)
 
 
 func friendly_fire_hit(target_peer_id: int) -> void:

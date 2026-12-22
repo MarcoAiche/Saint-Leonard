@@ -1370,8 +1370,8 @@ func _build_night_lighting() -> void:
 
 	# Straßenlaternen entlang der Dorf-Hauptstraße (sauber auf dem Grünstreifen neben dem Asphalt)
 	var center2 := home_center if home_center != Vector2.ZERO else (Vector2(spawn.pos.x, spawn.pos.z) if spawn.has("pos") else Vector2.ZERO)
-	for i in 6:
-		var probe := center2 + Vector2((i - 2.5) * 32.0, 14.0 if (i % 2 == 0) else -14.0)
+	for i in 12:
+		var probe := center2 + Vector2((i - 5.5) * 32.0, 14.0 if (i % 2 == 0) else -14.0)
 		var ri: Dictionary = world.nearest_road(probe, [], 90.0)
 		if ri.is_empty() or not ri.has("pos"):
 			continue

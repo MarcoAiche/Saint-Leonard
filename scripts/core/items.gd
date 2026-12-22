@@ -39,6 +39,7 @@ const ITEMS := {
 	"moonshine": {name = "Schwarzgebrannter", kind = "drink", price = 0, shops = [], alcohol = 0.16, illegal = true, sell = {pub = 50, gas = 32, fire = 45}},
 	"moonshine_keg": {name = "10-l-Moonshine-Bottich", kind = "cargo", price = 0, shops = [], illegal = true, sell = {pub = 420, gas = 280, fire = 380}},
 	"cigarettes": {name = "Zigaretten (Packung)", kind = "smoke", price = 7, shops = ["super", "gas"], gives = 20},
+	"snus": {name = "Snus (Dose)", kind = "snus", price = 6, shops = ["super", "gas"], gives = 15},
 	"snack": {name = "Wurstsemmel", kind = "food", price = 4, shops = ["super", "gas", "pub", "fire"], heal = 15, stamina = 30},
 	"meat_cooked": {name = "Gegrilltes Wildfleisch", kind = "food", price = 0, shops = [], heal = 40, stamina = 60, sell = {butcher = 65}},
 	# Schnaps brennen

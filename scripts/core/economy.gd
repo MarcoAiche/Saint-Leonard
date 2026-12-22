@@ -5,6 +5,23 @@ extends RefCounted
 
 const DEATH_CASH_LOSS_RATE: float = 0.10
 const MAX_BUY_QTY: int = 99
+const IMPORTANT_NPC_PENALTY: int = 1000
+const IMPORTANT_NPCS: Array[String] = [
+	"Hubert",
+	"Wirtin Bibi",
+	"Tschauli",
+	"Kommandant Freddy Galle",
+	"Nolte",
+	"Fleischer Franz",
+	"Tankwart Dejan",
+	"Tankwart Willy",
+	"Büchsenmacher Toni",
+	"Kassiererin Susi",
+	"Bauhaus-Verkäufer Kinke",
+	"Autohändler Rudi",
+	"GASTON",
+	"Gunsmith",
+]
 
 
 static func validate_buy(wallet: int, item_id: String, shop_id: String, qty: int) -> Dictionary:
@@ -70,3 +87,17 @@ static func validate_transfer(sender_wallet: int, amount: int) -> Dictionary:
 
 static func death_cash_loss(wallet: int) -> int:
 	return int(floor(float(maxi(wallet, 0)) * DEATH_CASH_LOSS_RATE))
+
+
+static func is_important_npc(npc_name: String) -> bool:
+	var needle: String = npc_name.strip_edges().to_lower()
+	if needle.is_empty():
+		return false
+	for candidate: String in IMPORTANT_NPCS:
+		if candidate.to_lower() == needle:
+			return true
+	return false
+
+
+static func apply_npc_penalty(wallet: int) -> int:
+	return maxi(0, wallet - IMPORTANT_NPC_PENALTY)

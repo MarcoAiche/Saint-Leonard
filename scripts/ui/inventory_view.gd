@@ -12,7 +12,7 @@ const ROWS := 8
 const EQUIP := [["bolt_action", "Jagdgewehr", Vector2i(5, 2)], ["knife", "Messer", Vector2i(2, 1)],
 	["flashlight", "Lampe", Vector2i(2, 1)], ["scope8", "Optik 8x", Vector2i(2, 1)]]
 const SIZES := {
-	ammo = Vector2i(1, 1), beer = Vector2i(1, 2), schnaps = Vector2i(1, 2), moonshine = Vector2i(1, 2), cigarettes = Vector2i(1, 1),
+	ammo = Vector2i(1, 1), beer = Vector2i(1, 2), schnaps = Vector2i(1, 2), moonshine = Vector2i(1, 2), cigarettes = Vector2i(1, 1), snus = Vector2i(1, 1),
 	snack = Vector2i(1, 1), meat_cooked = Vector2i(2, 1), meat = Vector2i(2, 2), hide = Vector2i(2, 2), antlers = Vector2i(2, 2),
 	tusks = Vector2i(1, 1), legend_antlers = Vector2i(3, 2), sugar = Vector2i(1, 2), yeast = Vector2i(1, 1), fruit = Vector2i(2, 2),
 	grain = Vector2i(2, 2), jerrycan = Vector2i(2, 2), still = Vector2i(3, 3), still_pot = Vector2i(3, 2), still_condenser = Vector2i(3, 2),
@@ -23,7 +23,7 @@ const SIZES := {
 	stove = Vector2i(2, 3), frame = Vector2i(1, 1), jacket = Vector2i(2, 2), hunter_hat = Vector2i(2, 1),
 }
 const KIND_COLORS := {
-	drink = Color(0.30, 0.42, 0.55), smoke = Color(0.55, 0.30, 0.30), food = Color(0.55, 0.45, 0.25), ammo = Color(0.45, 0.42, 0.28),
+	drink = Color(0.30, 0.42, 0.55), smoke = Color(0.55, 0.30, 0.30), snus = Color(0.22, 0.32, 0.52), food = Color(0.55, 0.45, 0.25), ammo = Color(0.45, 0.42, 0.28),
 	ingredient = Color(0.42, 0.48, 0.32), placeable = Color(0.38, 0.32, 0.26), furniture = Color(0.40, 0.33, 0.45),
 	loot = Color(0.50, 0.28, 0.24), outfit = Color(0.28, 0.40, 0.30), tool = Color(0.33, 0.35, 0.38), cargo = Color(0.50, 0.40, 0.20),
 	weapon = Color(0.25, 0.27, 0.25),
@@ -177,6 +177,7 @@ func _open_popup(id: String, at: Vector2) -> void:
 	match it.kind:
 		"drink": _popup.add_item("Trinken", 0)
 		"smoke": _popup.add_item("Rauchen", 0)
+		"snus": _popup.add_item("Einwerfen", 0)
 		"food": _popup.add_item("Essen", 0)
 		"placeable", "furniture": _popup.add_item("Aufstellen", 1)
 		"outfit": _popup.add_item("Anziehen", 2)
@@ -207,6 +208,7 @@ func _tooltip(id: String) -> String:
 		"drink": lines.append("Alkohol: +%.1f ‰" % (it.get("alcohol", 0.0) * 10.0))
 		"food": lines.append("Gesundheit +%d" % [it.get("heal", 0)])
 		"smoke": lines.append("90 s ruhige Hand, Husten verscheucht Wild")
+		"snus": lines.append("120 s ruhige Hand & +30 Ausdauer, kein Husten")
 		"placeable", "furniture": lines.append("Rechtsklick: Aufstellen")
 		"outfit": lines.append("Rechtsklick: Anziehen")
 	if id == "crate":

@@ -1950,12 +1950,13 @@ func use_item(id: String) -> void:
 	if not GameState.has(id):
 		hud.toast("Keine %s mehr" % it.name)
 		return
-	var kind: String = {drink = "drink", smoke = "smoke", food = "eat"}.get(it.kind, "")
+	var kind: String = {drink = "drink", smoke = "smoke", snus = "eat", food = "eat"}.get(it.kind, "")
 	var effect := func():
 		var msg := ""
 		match it.kind:
 			"drink": msg = GameState.drink(id)
 			"smoke": msg = GameState.smoke()
+			"snus": msg = GameState.take_snus()
 			"food": msg = GameState.eat(id)
 		if not msg.is_empty():
 			hud.toast(msg, 2.5)
@@ -2575,6 +2576,18 @@ func _on_shot(from: Vector3, dir: Vector3) -> void:
 		if Net.is_client() and target_id > 0:
 			Net.friendly_fire_hit(target_id)
 			hud.hitmarker()
+		return
+	if col != null and col.has_meta("important_npc"):
+		var npc_node: Npc = col.get_meta("important_npc") as Npc
+		if npc_node != null and npc_node.on_shot():
+			hud.hitmarker()
+			GameState.police_heat += 3.0
+			if Net.is_client():
+				Net.report_npc_penalty(npc_node.display_name)
+			else:
+				GameState.money = Economy.apply_npc_penalty(GameState.money)
+				GameState.money_changed.emit(GameState.money)
+				hud.toast("Strafe für Angriff auf %s: -€%d" % [npc_node.display_name, Economy.IMPORTANT_NPC_PENALTY], 3.5)
 		return
 	if player.hand.slot == "bazooka":
 		_bazooka_blast(hit.position, 1.0, player.hand.current_damage(), col as Animal if col is Animal else null)

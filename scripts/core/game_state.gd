@@ -31,6 +31,8 @@ var health := 100.0
 var stamina := 100.0
 var bac := 0.0  # Promille / 1000 (0.05 = 0,5 Promille)
 var smoke_time := 0.0  # Sekunden ruhige Hand nach einer Zigarette
+var snus_time := 0.0  # Sekunden ruhige Hand nach Snus (ohne Husten)
+var snus_stacks := 0  # Anzahl Dosen innerhalb kurzer Zeit (>=3: leichter Schwindel)
 var cough_timer := 0.0
 var outfit := Outfit.DEFAULT.duplicate()  # Figur und Kleidung (siehe Outfit)
 var wardrobe: Array = []  # Kleidungsstücke, die man schon einmal angezogen hat (bleiben freigeschaltet)
@@ -95,6 +97,9 @@ func _process(delta: float) -> void:
 	# Körper
 	bac = maxf(0.0, bac - delta * 0.0004)  # ca. 1 Promille in 4 Minuten
 	smoke_time = maxf(0.0, smoke_time - delta)
+	snus_time = maxf(0.0, snus_time - delta)
+	if snus_time <= 0.0:
+		snus_stacks = 0
 	stamina = minf(100.0, stamina + delta * 4.0)
 	if smoke_time > 0.0:
 		cough_timer -= delta
@@ -204,6 +209,20 @@ func smoke() -> String:
 	cough_timer = _rng.randf_range(8.0, 25.0)
 	stats_changed.emit()
 	return "Zigarette: ruhige Hand, aber Husten verscheucht Wild"
+
+
+func take_snus() -> String:
+	if not take("snus"):
+		return ""
+	snus_time = 120.0
+	snus_stacks += 1
+	stamina = minf(100.0, stamina + 30.0)
+	var msg := "Snus drin: 120 s ruhige Hand & +30 Ausdauer"
+	if snus_stacks >= 3:
+		bac = maxf(bac, 0.04)
+		msg = "Zu viel Snus! Leichter Schwindel..."
+	stats_changed.emit()
+	return msg
 
 
 func eat(id: String) -> String:
@@ -544,6 +563,9 @@ func reset_new_game() -> void:
 	health = 100.0
 	stamina = 100.0
 	bac = 0.0
+	smoke_time = 0.0
+	snus_time = 0.0
+	snus_stacks = 0
 	truck = {model = "l200", paint = 0, upgrades = {}, fuel = 70.0, damage = 0.0, cargo = [], trailer = false}
 	vehicle_lock_mode = Ownership.LOCK_FRIENDS
 	owned_vehicles = ["l200"]

@@ -262,6 +262,16 @@ func _test_economy_rules() -> void:
 	_assert_eq(int(eco.call("death_cash_loss", 0)), 0, "death cash loss of 0 = 0")
 	_assert_eq(int(eco.call("death_cash_loss", -20)), 0, "death cash loss of negative = 0")
 
+	_assert_true(bool((eco.call("validate_buy", 100, "snus", "super", 1) as Dictionary).get("ok", false)), "snus allowed at supermarket")
+	_assert_true(bool((eco.call("validate_buy", 100, "snus", "gas", 1) as Dictionary).get("ok", false)), "snus allowed at gas station")
+	_assert_true(not bool((eco.call("validate_buy", 100, "snus", "gun", 1) as Dictionary).get("ok", false)), "snus rejected at gun shop")
+
+	_assert_true(bool(eco.call("is_important_npc", "Hubert")), "Hubert is important NPC")
+	_assert_true(bool(eco.call("is_important_npc", "wirtin bibi")), "is_important_npc is case-insensitive")
+	_assert_true(not bool(eco.call("is_important_npc", "Random Tourist")), "unknown NPC is not important")
+	_assert_eq(int(eco.call("apply_npc_penalty", 2500)), 1500, "apply_npc_penalty deducts 1000 EUR")
+	_assert_eq(int(eco.call("apply_npc_penalty", 400)), 0, "apply_npc_penalty clamps at 0")
+
 
 func _test_repair_logic() -> void:
 	var rl: GDScript = ResourceLoader.load("res://scripts/vehicles/repair_logic.gd", "", ResourceLoader.CACHE_MODE_IGNORE) as GDScript

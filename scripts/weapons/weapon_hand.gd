@@ -425,6 +425,8 @@ func sway_amount(crouched: bool, on_stand: bool) -> float:
 		s *= 0.45
 	if GameState.smoke_time > 0.0:
 		s *= 0.4
+	if GameState.snus_time > 0.0:
+		s *= 0.35
 	s *= 1.0 + GameState.drunkness() * 3.0
 	return s
 
