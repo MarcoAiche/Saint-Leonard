@@ -22,6 +22,7 @@ func _init() -> void:
 		_test_save_manager_split_profiles(tmp_root)
 		_test_save_manager_player_uid(tmp_root)
 		_save_mgr.call("remove_dir_recursive", tmp_root)
+	_test_ownership_rules()
 	_test_game_state_constants()
 	print("UNIT TESTS FERTIG: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -108,6 +109,7 @@ func _test_save_manager_migrations() -> void:
 	_assert_eq(str(wr.get("weather", "")), "fog", "migrate_world preserves weather")
 	_assert_true((wr.get("placed", []) as Array).size() == 1, "migrate_world preserves placed array")
 	_assert_true(migrated_w.get("vehicles", null) is Dictionary, "migrate_world defaults vehicles to Dictionary")
+	_assert_true((migrated_w.get("world", {}) as Dictionary).get("world_vehicles", null) is Dictionary, "migrate_world defaults world.world_vehicles to Dictionary")
 	_assert_true(migrated_w.get("dead_animals", null) is Array, "migrate_world defaults dead_animals to Array")
 	_assert_eq(float(migrated_w.get("police_heat", -1.0)), 0.0, "migrate_world defaults police_heat to 0.0")
 	_assert_true(not legacy_world.has("save_version"), "migrate_world does not mutate input dict")
@@ -167,6 +169,37 @@ func _test_save_manager_player_uid(tmp_root: String) -> void:
 	var uid2: String = str(_save_mgr.call("load_or_create_player_uid", profile_path))
 	_assert_eq(uid1.length(), 24, "player_uid has 24 hex characters")
 	_assert_eq(uid1, uid2, "player_uid persists identically across calls")
+
+
+func _test_ownership_rules() -> void:
+	var own: GDScript = ResourceLoader.load("res://scripts/core/ownership.gd", "", ResourceLoader.CACHE_MODE_IGNORE) as GDScript
+	_assert_true(own != null, "ownership.gd loads standalone as GDScript")
+	if own == null:
+		return
+	var house_priv: Dictionary = {"owner": "Simon", "owner_uid": "uid_simon", "lock_mode": "owner"}
+	_assert_true(bool(own.call("can_access_house", house_priv, "uid_simon", "Simon")), "house owner allowed by uid")
+	_assert_true(not bool(own.call("can_access_house", house_priv, "uid_marco", "Marco")), "non-owner blocked from private house")
+	var house_open: Dictionary = {"owner": "Simon", "owner_uid": "uid_simon", "lock_mode": "everyone"}
+	_assert_true(bool(own.call("can_access_house", house_open, "uid_marco", "Marco")), "non-owner allowed in open house")
+	var house_legacy: Dictionary = {"owner": "Simon"}
+	_assert_true(bool(own.call("can_access_house", house_legacy, "uid_simon", "Simon")), "legacy house without owner_uid matches owner name")
+	_assert_true(not bool(own.call("can_access_house", house_legacy, "uid_marco", "Marco")), "legacy house blocks non-owner by default")
+
+	var veh_friends: Dictionary = {"owner_uid": "uid_simon", "owner_name": "Simon", "lock_mode": "friends"}
+	_assert_true(bool(own.call("can_ride_vehicle", veh_friends, "uid_marco", "Marco")), "friends vehicle allows riding")
+	_assert_true(not bool(own.call("can_drive_vehicle", veh_friends, "uid_marco", "Marco")), "friends vehicle blocks driving by non-owner")
+	var veh_priv: Dictionary = {"owner_uid": "uid_simon", "owner_name": "Simon", "lock_mode": "owner"}
+	_assert_true(not bool(own.call("can_ride_vehicle", veh_priv, "uid_marco", "Marco")), "private vehicle blocks riding by non-owner")
+	_assert_true(bool(own.call("can_drive_vehicle", veh_priv, "uid_simon", "Simon")), "owner always drives private vehicle")
+	var veh_open: Dictionary = {"owner_uid": "uid_simon", "owner_name": "Simon", "lock_mode": "everyone"}
+	_assert_true(bool(own.call("can_drive_vehicle", veh_open, "uid_marco", "Marco")), "open vehicle allows driving by non-owner")
+
+	_assert_eq(str(own.call("next_house_lock", "owner")), "everyone", "next_house_lock toggles owner -> everyone")
+	_assert_eq(str(own.call("next_house_lock", "everyone")), "owner", "next_house_lock toggles everyone -> owner")
+	_assert_eq(str(own.call("next_vehicle_lock", "friends")), "owner", "next_vehicle_lock cycles friends -> owner")
+	_assert_eq(str(own.call("next_vehicle_lock", "owner")), "everyone", "next_vehicle_lock cycles owner -> everyone")
+	_assert_eq(str(own.call("next_vehicle_lock", "everyone")), "friends", "next_vehicle_lock cycles everyone -> friends")
+	_assert_eq(str(own.call("lock_label", "owner")), "Privat (nur ich)", "lock_label returns German text")
 
 
 func _test_game_state_constants() -> void:

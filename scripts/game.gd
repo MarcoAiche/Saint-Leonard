@@ -40,6 +40,7 @@ var _permanent_stills := {}  # neg. uid -> {node: Node3D, entry: Dictionary}
 var house_nodes := {}  # Bauplatz -> Node3D
 var remote_players := {}  # peer id -> RemotePlayer
 var remote_trucks := {}  # peer id -> Truck
+var parked_trucks := {}  # owner_key -> Truck (dauerhaft geparkte Fahrzeuge ausgeloggter Spieler)
 var remote_police := {}  # peer id -> Array[PoliceCar]
 var net_stats := {}  # Zähler für Tests: empfangene Effekte, Stimme
 var _placing := ""
@@ -221,6 +222,10 @@ func _return_to_menu() -> void:
 		if is_instance_valid(remote_trucks[id]):
 			remote_trucks[id].queue_free()
 	remote_trucks.clear()
+	for k in parked_trucks:
+		if is_instance_valid(parked_trucks[k]):
+			parked_trucks[k].queue_free()
+	parked_trucks.clear()
 	for node in get_tree().get_nodes_in_group("carcass"):
 		if is_instance_valid(node):
 			node.queue_free()
@@ -572,15 +577,26 @@ func _start_game() -> void:
 	if not home_sp.is_empty():
 		fb_car_pos = home_sp.pos
 		fb_car_yaw = float(home_sp.yaw)
-	var tr_saved: Dictionary = GameState.vehicles_state.get("truck", {})
+	var my_wv: Dictionary = GameState.world_vehicles.get(GameState.effective_uid(), {})
+	var tr_saved: Dictionary = my_wv if not my_wv.is_empty() else GameState.vehicles_state.get("truck", {})
 	var tr_pos := GameState._v3_from_arr(tr_saved.get("pos", null))
-	var tr_yaw := float(tr_saved.get("rot", fb_car_yaw))
+	var tr_rot_v: Variant = tr_saved.get("rot", fb_car_yaw)
+	var tr_yaw: float = float(tr_rot_v[1]) if (tr_rot_v is Array and (tr_rot_v as Array).size() >= 3) else float(tr_rot_v)
+	if not my_wv.is_empty():
+		if my_wv.has("fuel"):
+			GameState.truck["fuel"] = float(my_wv.get("fuel", Truck.TANK))
+		if my_wv.has("damage"):
+			GameState.truck["damage"] = float(my_wv.get("damage", 0.0))
+		if my_wv.has("paint"):
+			GameState.truck["paint"] = int(my_wv.get("paint", 0))
 	car.global_transform = world.find_safe_spawn_transform(tr_pos, tr_yaw, fb_car_pos, fb_car_yaw, 1.2, [car.get_rid()])
 	car.reset_physics_interpolation()
 	if not car.has_meta("_cargo_lost_connected"):
 		car.set_meta("_cargo_lost_connected", true)
 		car.cargo_lost.connect(func(_n): hud.toast("Ladung verloren! (Spanngurte im Bauhaus)", 3.0))
 	interactions.add(Vector3(0, 0.5, 0), 3.2, "Fahrzeug aufstellen [E]", func(): car.respawn_safe(fb_car_pos, fb_car_yaw), func(): seat == "" and car.global_basis.y.y < 0.65, car)
+	interactions.add(Vector3(0, 0.9, 1.8), 2.0, func(): return "Fahrzeug-Schloss: %s" % Ownership.lock_label(GameState.vehicle_lock_mode), func(): _cycle_vehicle_lock(), func(): return seat == "", car)
+	refresh_parked_trucks()
 
 	rig = CameraRig.new()
 	rig.name = "Kamera"
@@ -841,12 +857,26 @@ func _sync_state_for_save() -> void:
 		GameState.player_rot_y = rig.yaw if rig and is_instance_valid(rig) else atan2(-player.facing.x, -player.facing.z)
 	var vs := {}
 	if car and is_instance_valid(car):
+		var ceul := car.global_transform.basis.get_euler()
 		vs["truck"] = {
 			pos = [car.global_position.x, car.global_position.y, car.global_position.z],
 			rot = car.rotation.y,
 			fuel = GameState.truck.get("fuel", Truck.TANK),
 			damage = GameState.truck.get("damage", 0.0),
 			cargo = GameState.truck.get("cargo", []),
+		}
+		GameState.world_vehicles[GameState.effective_uid()] = {
+			owner_uid = GameState.effective_uid(),
+			owner_name = GameState.player_name,
+			vehicle_id = GameState.active_vehicle(),
+			lock_mode = GameState.vehicle_lock_mode,
+			pos = [car.global_position.x, car.global_position.y, car.global_position.z],
+			rot = [ceul.x, ceul.y, ceul.z],
+			fuel = float(GameState.truck.get("fuel", Truck.TANK)),
+			damage = float(GameState.truck.get("damage", 0.0)),
+			paint = int(GameState.truck.get("paint", 0)),
+			cargo = GameState.truck.get("cargo", []),
+			lights = car.lights_on,
 		}
 	if atv and is_instance_valid(atv):
 		vs["atv"] = {
@@ -1025,9 +1055,22 @@ func _interact() -> void:
 	for id in remote_trucks:
 		var t: Truck = remote_trucks[id]
 		if player.global_position.distance_to(t.global_position) < ENTER_DISTANCE:
+			var r_info := _remote_vehicle_info(id)
+			if not Ownership.can_ride_vehicle(r_info, GameState.effective_uid(), GameState.player_name):
+				hud.toast("Privatbesitz – Fahrzeug abgeschlossen!", 2.2)
+				return
 			var seat_keys := t.get_seats().keys().filter(func(s): return s != "driver" and not t.occupants.has(s))
 			if not seat_keys.is_empty():
 				enter_vehicle(t, str(seat_keys[0]))
+			return
+	for pk in parked_trucks:
+		var pt: Truck = parked_trucks[pk]
+		if is_instance_valid(pt) and player.global_position.distance_to(pt.global_position) < ENTER_DISTANCE:
+			var p_info: Dictionary = GameState.world_vehicles.get(pk, {})
+			if not Ownership.can_ride_vehicle(p_info, GameState.effective_uid(), GameState.player_name):
+				hud.toast("Privatbesitz – Fahrzeug abgeschlossen!", 2.2)
+				return
+			hud.toast("Geparktes Fahrzeug von %s" % str(p_info.get("owner_name", "?")), 2.0)
 			return
 
 
@@ -1076,7 +1119,19 @@ func _update_interaction() -> String:
 		return t
 	for id in remote_trucks:
 		if player.global_position.distance_to(remote_trucks[id].global_position) < ENTER_DISTANCE:
-			return "[F] Mitfahren bei %s" % Net.peers.get(id, {name = "?"}).name
+			var r_info := _remote_vehicle_info(id)
+			var rname: String = str(Net.peers.get(id, {name = "?"}).name)
+			if not Ownership.can_ride_vehicle(r_info, GameState.effective_uid(), GameState.player_name):
+				return "[F] Privatbesitz (%s) – abgeschlossen" % rname
+			return "[F] Mitfahren bei %s" % rname
+	for pk in parked_trucks:
+		var pt: Truck = parked_trucks[pk]
+		if is_instance_valid(pt) and player.global_position.distance_to(pt.global_position) < ENTER_DISTANCE:
+			var p_info: Dictionary = GameState.world_vehicles.get(pk, {})
+			var pname: String = str(p_info.get("owner_name", "?"))
+			if not Ownership.can_ride_vehicle(p_info, GameState.effective_uid(), GameState.player_name):
+				return "[F] Geparktes Fahrzeug (%s) – abgeschlossen" % pname
+			return "[F] Geparktes Fahrzeug (%s)" % pname
 	return ""
 
 
@@ -1636,17 +1691,25 @@ func refresh_plot(pl: Dictionary) -> void:
 	var key := str(pl.idx)
 	if GameState.houses.has(key):
 		var info: Dictionary = GameState.houses[key]
-		var house := HouseBuilder.build(n, pl, int(info.type), str(info.owner), world)
+		var is_own: bool = Ownership.is_owner(info, GameState.effective_uid(), GameState.player_name)
+		var can_enter: bool = Ownership.can_access_house(info, GameState.effective_uid(), GameState.player_name)
+		var house := HouseBuilder.build(n, pl, int(info.type), str(info.owner), world, not can_enter)
 		house_nodes[pl.idx] = house
-		if info.owner == GameState.player_name:
+		var half: Vector2 = house.get_meta("half")
+		if is_own:
 			var bench: Node3D = house.get_meta("bench")
 			var bed: Node3D = house.get_meta("bed")
 			interactions.add(Vector3(0, 1, 0.8), 2.2, "Werkbank", func(): Menus.inventory(self), null, bench)
 			interactions.add(Vector3(0, 0.6, 0), 2.2, "Schlafen bis zum Morgen", func(): _sleep(), null, bed)
 			var chest: Node3D = house.get_meta("chest")
 			interactions.add(Vector3(0, 0.5, 0), 1.8, "Truhe öffnen", func(): ChestMenu.open(self, "Truhe", GameState.house_chest, func(): pass), null, chest)
+			var my_pl_lock: int = pl.idx
+			var cur_lock: String = str(info.get("lock_mode", Ownership.LOCK_OWNER))
+			interactions.add(Vector3(0, 1.2, half.y + 0.5), 2.2, "Tür-Schloss: %s" % Ownership.lock_label(cur_lock), func():
+				var nxt := Ownership.next_house_lock(str(GameState.houses.get(str(my_pl_lock), {}).get("lock_mode", Ownership.LOCK_OWNER)))
+				Net.set_house_lock(my_pl_lock, nxt)
+				hud.toast("Haus-Tür: %s" % Ownership.lock_label(nxt), 2.0), null, house)
 			# Haus-Garage: Pfosten rechts vor der Haustür zum Auswählen/Spawnen eigener Fahrzeuge
-			var half: Vector2 = house.get_meta("half")
 			var gpost := Node3D.new()
 			gpost.name = "HausGaragePfosten"
 			gpost.position = Vector3(half.x + 1.2, 0.0, half.y + 1.2)
@@ -1668,6 +1731,8 @@ func refresh_plot(pl: Dictionary) -> void:
 			var my_pl: int = pl.idx
 			interactions.add(Vector3(0, 1.0, 0), 2.8, "Haus-Garage: Fahrzeug wählen", func(): open_home_garage(my_pl), null, gpost)
 			refresh_home_parked_cars()
+		elif not can_enter:
+			interactions.add(Vector3(0, 1.2, half.y + 0.5), 2.2, "Privatbesitz (%s) – abgeschlossen" % str(info.get("owner", "?")), func(): hud.toast("Privatbesitz – kein Zutritt!", 2.5), null, house)
 	else:
 		house_nodes.erase(pl.idx)
 		landmarks.plot_sign(pl)
@@ -2067,8 +2132,9 @@ func _sync_world() -> void:
 				refresh_plot(pl)
 	# eigenes Haus merken (Mehrspieler)
 	for k in GameState.houses:
-		if GameState.houses[k].owner == GameState.player_name:
+		if Ownership.is_owner(GameState.houses[k], GameState.effective_uid(), GameState.player_name):
 			GameState.house = int(k)
+	refresh_parked_trucks()
 
 
 func _spawn_placed(e: Dictionary) -> Node3D:
@@ -2871,7 +2937,15 @@ func send_net_state() -> void:
 	var cargo := []
 	for n in car.cargo:
 		cargo.append(n.species if n is Carcass else str(n.get_meta("kind", "crate")))
-	var look := {model = GameState.active_vehicle(), paint = GameState.truck.paint, lights = car.lights_on, cargo = cargo}
+	var look := {
+		model = GameState.active_vehicle(),
+		paint = GameState.truck.paint,
+		lights = car.lights_on,
+		cargo = cargo,
+		lock_mode = GameState.vehicle_lock_mode,
+		fuel = float(GameState.truck.get("fuel", Truck.TANK)),
+		damage = float(GameState.truck.get("damage", 0.0)),
+	}
 	Net.vstate.rpc(car.global_transform, car.linear_velocity, look)
 
 
@@ -2974,7 +3048,90 @@ func on_remote_player(id: int, pos: Vector3, yaw: float, pitch: float, flags: in
 			car.occupants[s] = r.player_name
 
 
+func _cycle_vehicle_lock() -> void:
+	var nxt := Ownership.next_vehicle_lock(GameState.vehicle_lock_mode)
+	Net.set_vehicle_lock(nxt)
+	hud.toast("Fahrzeug-Schloss: %s" % Ownership.lock_label(nxt), 2.0)
+
+
+func _remote_vehicle_info(peer_id: int) -> Dictionary:
+	var peer: Dictionary = Net.peers.get(peer_id, {})
+	var owner_key := str(peer.get("owner_key", ""))
+	if not owner_key.is_empty() and GameState.world_vehicles.has(owner_key):
+		return GameState.world_vehicles[owner_key]
+	return {owner_name = str(peer.get("name", "?")), lock_mode = Ownership.LOCK_FRIENDS}
+
+
+## Dauerhaft geparkte Fahrzeuge ausgeloggter Spieler als Puppet anzeigen (nie VehicleBody3D einfrieren!)
+func refresh_parked_trucks() -> void:
+	if Net.is_dedicated() or world == null:
+		return
+	var online_keys := {}
+	online_keys[GameState.effective_uid()] = true
+	for pid in Net.peers:
+		var ok := str(Net.peers[pid].get("owner_key", ""))
+		if not ok.is_empty():
+			online_keys[ok] = true
+		var pn := str(Net.peers[pid].get("name", ""))
+		if not pn.is_empty():
+			online_keys[pn] = true
+	for pk in parked_trucks.keys():
+		if not GameState.world_vehicles.has(pk) or online_keys.has(pk):
+			var old: Truck = parked_trucks[pk]
+			if is_instance_valid(old):
+				old.queue_free()
+			parked_trucks.erase(pk)
+	for pk in GameState.world_vehicles:
+		if online_keys.has(pk):
+			continue
+		var info: Variant = GameState.world_vehicles[pk]
+		if not (info is Dictionary):
+			continue
+		var pos := GameState._v3_from_arr(info.get("pos", null))
+		if not pos.is_finite():
+			continue
+		var rot_v: Variant = info.get("rot", 0.0)
+		var eul := Vector3.ZERO
+		if rot_v is Array and (rot_v as Array).size() >= 3:
+			eul = Vector3(float(rot_v[0]), float(rot_v[1]), float(rot_v[2]))
+		elif rot_v is float or rot_v is int:
+			eul = Vector3(0.0, float(rot_v), 0.0)
+		var xf := Transform3D(Basis.from_euler(eul), pos)
+		if not parked_trucks.has(pk):
+			var pt := Truck.new()
+			pt.world = world
+			pt.owner_name = str(info.get("owner_name", "?"))
+			pt.puppet = true
+			pt.add_to_group("vehicle")
+			add_child(pt)
+			parked_trucks[pk] = pt
+			pt.set_meta("look", "")
+		var tr: Truck = parked_trucks[pk]
+		tr.puppet_to(xf)
+		var look_key := "%s|%d" % [str(info.get("vehicle_id", "l200")), int(info.get("paint", 0))]
+		if tr.get_meta("look", "") != look_key:
+			tr.set_meta("look", look_key)
+			var mine: Dictionary = GameState.truck.duplicate(true)
+			GameState.truck.model = str(info.get("vehicle_id", "l200"))
+			GameState.truck.paint = int(info.get("paint", 0))
+			GameState.truck.upgrades = {}
+			tr.rebuild()
+			GameState.truck = mine
+		tr.set_lights(bool(info.get("lights", false)))
+		var cargo_arr: Array = info.get("cargo", []) if info.get("cargo", []) is Array else []
+		var cargo_key := str(cargo_arr)
+		if tr.get_meta("cargo", "") != cargo_key:
+			tr.set_meta("cargo", cargo_key)
+			tr.show_remote_cargo(cargo_arr)
+
+
 func on_remote_truck(id: int, xf: Transform3D, vel: Vector3, look: Dictionary) -> void:
+	var owner_key := str(Net.peers.get(id, {}).get("owner_key", ""))
+	if not owner_key.is_empty() and parked_trucks.has(owner_key):
+		var old: Truck = parked_trucks[owner_key]
+		if is_instance_valid(old):
+			old.queue_free()
+		parked_trucks.erase(owner_key)
 	if not remote_trucks.has(id):
 		var t := Truck.new()
 		t.world = world
@@ -3021,6 +3178,7 @@ func _on_player_left(id: int) -> void:
 			exit_vehicle()
 		remote_trucks[id].queue_free()
 		remote_trucks.erase(id)
+	refresh_parked_trucks()
 
 
 func on_animal_states(data: PackedFloat32Array) -> void:

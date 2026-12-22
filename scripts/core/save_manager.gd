@@ -81,6 +81,9 @@ static func migrate_world(data: Dictionary) -> Dictionary:
 	if v < 3:
 		if not out.has("world") or typeof(out["world"]) != TYPE_DICTIONARY:
 			out["world"] = {}
+		var wr3: Dictionary = out["world"]
+		if not wr3.has("world_vehicles") or typeof(wr3["world_vehicles"]) != TYPE_DICTIONARY:
+			wr3["world_vehicles"] = {}
 		if not out.has("vehicles") or typeof(out["vehicles"]) != TYPE_DICTIONARY:
 			out["vehicles"] = {}
 		if not out.has("dead_animals") or typeof(out["dead_animals"]) != TYPE_ARRAY:
@@ -88,6 +91,10 @@ static func migrate_world(data: Dictionary) -> Dictionary:
 		out["police_heat"] = float(out.get("police_heat", 0.0))
 		out["save_version"] = SAVE_SCHEMA
 		out["schema"] = SAVE_SCHEMA
+	elif out.has("world") and typeof(out["world"]) == TYPE_DICTIONARY:
+		var wr_cur: Dictionary = out["world"]
+		if not wr_cur.has("world_vehicles") or typeof(wr_cur["world_vehicles"]) != TYPE_DICTIONARY:
+			wr_cur["world_vehicles"] = {}
 	return out
 
 

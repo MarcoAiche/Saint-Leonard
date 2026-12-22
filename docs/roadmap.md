@@ -53,16 +53,16 @@
   - **5 rotating backups** in `<slot_dir>/backups/`.
   - Atomic JSON writes *(autosave interval tuning & shutdown hooks already in place; full server world vehicle persistence comes in B2)*.
 - [x] Update `DAY_MINUTES` in `scripts/core/game_state.gd` from `24.0` → **`40.0`** (Q15).
-- [ ] Persist **all vehicles as world objects** (`world.json`) with `vehicle_id`, `owner_id`, `lock_mode` (`owner / friends / everyone`), exact `pos`/`rot`, `fuel`, `damage`, `paint`, `cargo`.
-  - When an owner logs out, **the vehicle stays parked where it was left** and loads back on server restart.
-- [ ] Save & restore **exact player spawn** (`last_pos`, `last_rot_y`, safe ground check via `world.height_at()`).
+- [x] Persist **all vehicles as world objects** (`world_vehicles` in `world_save.json`) with `vehicle_id`, `owner_uid`/`owner_name`, `lock_mode` (`owner / friends / everyone`), exact `pos`/`rot`, `fuel`, `damage`, `paint`, `cargo`.
+  - When an owner logs out, **the vehicle stays parked where it was left** (rendered as a puppet on clients) and loads back on server restart.
+- [x] Save & restore **exact player spawn** (`player_pos`, `player_rot_y` in `profile_dict()`, synced every 20s and on graceful leave, with safe ground check via `world.find_safe_spawn_transform`).
 - [x] Generate persistent `player_uid` (stored in `user://profile.json`) so identity isn't tied solely to a typed display name.
 - [ ] Make **money, buy/sell, and player-to-player transfers server-validated** (clients request via RPC; server checks balance, stock, distance; Butcher-only meat selling confirmed).
-- [ ] Enforce **`owner_id` access checks** on houses, house chests, and vehicles (`Privatbesitz – kein Zutritt`).
+- [x] Enforce **`owner_id` access checks** (`scripts/core/ownership.gd`) on houses (closed door collider + front-door lock toggle) and vehicles (lock cycle at hood, `Privatbesitz` blocking on remote & parked trucks).
 - [ ] Simplify entry UX toward **one online world** (remove singleplayer/save-slot confusion in main menu; keep `--localserver` for offline dev).
 - [ ] Implement **Q14 death & pass-out penalties** (death: respawn at bed/village, drop carried items, -10% cash; pass-out: wake after 2–3 real min).
 - [ ] Add friendly-fire toggle on server (ON by default, knockdown/ragdoll).
-- [ ] Add unit tests in `tools/run_unit_tests.gd`: *(SaveManager atomic IO, v1→v3 migration, 5-backup rotation, split profiles, `player_uid`, and `DAY_MINUTES`/`SAVE_SCHEMA` checks done in B1; economy buy/sell & ownership checks remain for B2/B3).*
+- [ ] Add unit tests in `tools/run_unit_tests.gd`: *(SaveManager, `world_vehicles` migration, `DAY_MINUTES`/`SAVE_SCHEMA`, and `Ownership` rules done in B1–B2; economy buy/sell checks remain for B3).*
 - [ ] Run and pass `--selftest` and `--mptest` (57 checks). Bump `Net.VERSION` for RPC changes.
 
 **Done when**

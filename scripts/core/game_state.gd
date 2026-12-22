@@ -35,6 +35,7 @@ var cough_timer := 0.0
 var outfit := Outfit.DEFAULT.duplicate()  # Figur und Kleidung (siehe Outfit)
 var wardrobe: Array = []  # Kleidungsstücke, die man schon einmal angezogen hat (bleiben freigeschaltet)
 var truck := {model = "l200", paint = 0, upgrades = {}, fuel = 70.0, damage = 0.0, cargo = []}
+var vehicle_lock_mode := Ownership.LOCK_FRIENDS
 var owned_vehicles: Array = ["l200"]  # Gekaufte Fahrzeuge (IDs aus VehicleCatalog)
 var house := -1  # Bauplatz-Nummer des eigenen Hauses
 var furniture: Array = []  # [{id, pos:[x,y,z], rot}]
@@ -55,6 +56,7 @@ var placed: Array = []  # [{uid, type, pos:[x,y,z], rot, owner, data:{}}]
 var houses := {}  # Bauplatz (String) -> {owner, type}
 var police_heat := 0.0  # steigt bei Explosionen, Verfolgungen
 var vehicles_state := {}  # {truck:{pos,rot,...}, atv:{pos,rot}, trailer:{pos,rot,hitched}}
+var world_vehicles := {}  # owner_key -> {owner_uid, owner_name, vehicle_id, lock_mode, pos, rot, fuel, damage, paint, cargo, lights}
 var dead_animals: Array = []  # [{species, male, net_id, pos:[x,y,z], rot:[x,y,z]}]
 
 var slot := "einzelspieler"
@@ -277,16 +279,26 @@ func buy_vehicle(id: String) -> String:
 
 # ---------------------------------------------------------------- Speichern
 
+func effective_uid() -> String:
+	var d := get_node_or_null("/root/DebugTools")
+	if d != null and d.get("args") is Dictionary and (d.get("args") as Dictionary).has("name"):
+		return "test_" + player_name.to_lower()
+	return player_uid if not player_uid.is_empty() else player_name
+
+
 func profile_dict() -> Dictionary:
 	return {
-		player_name = player_name, money = money, inv = inv, inv_layout = inv_layout, loaded = loaded, mags = mags, health = health, bac = bac,
+		player_uid = effective_uid(), player_name = player_name,
+		player_pos = [player_pos.x, player_pos.y, player_pos.z] if player_pos.is_finite() else null,
+		player_rot_y = player_rot_y, vehicle_lock_mode = vehicle_lock_mode,
+		money = money, inv = inv, inv_layout = inv_layout, loaded = loaded, mags = mags, health = health, bac = bac,
 		outfit = _colors_out(outfit), truck = truck, owned_vehicles = owned_vehicles, house = house, furniture = furniture, house_chest = house_chest, wardrobe = wardrobe, photos = photos,
 		story = story, side_jobs = side_jobs, stats = stats, trophies = trophies, minimap_on = minimap_on,
 	}
 
 
 func world_dict() -> Dictionary:
-	return {time = time, day = day, weather = weather, wetness = wetness, placed = placed, houses = houses}
+	return {time = time, day = day, weather = weather, wetness = wetness, placed = placed, houses = houses, world_vehicles = world_vehicles}
 
 
 func apply_profile(d: Dictionary) -> void:
@@ -295,6 +307,17 @@ func apply_profile(d: Dictionary) -> void:
 			var merged := outfit.duplicate(true)
 			merged.merge(_colors_in(d.outfit), true)
 			outfit = merged
+		elif k == "player_pos":
+			player_pos = _v3_from_arr(d[k])
+		elif k == "player_rot_y":
+			player_rot_y = float(d[k])
+		elif k == "player_uid":
+			var u := str(d[k]).strip_edges()
+			if player_uid.is_empty() and not u.is_empty():
+				player_uid = u
+		elif k == "vehicle_lock_mode":
+			var lm := str(d[k])
+			vehicle_lock_mode = lm if Ownership.is_valid_lock(lm) else Ownership.LOCK_FRIENDS
 		elif k in self:
 			set(k, d[k])
 	# JSON liefert Zahlen als float
@@ -322,7 +345,9 @@ func apply_profile(d: Dictionary) -> void:
 
 func apply_world(d: Dictionary) -> void:
 	for k in d:
-		if k in self:
+		if k == "world_vehicles":
+			world_vehicles = d[k] if typeof(d[k]) == TYPE_DICTIONARY else {}
+		elif k in self:
 			set(k, d[k])
 	day = int(day)
 	for e in placed:
@@ -510,6 +535,7 @@ func reset_new_game() -> void:
 	player_pos = Vector3.INF
 	player_rot_y = 0.0
 	vehicles_state = {}
+	world_vehicles = {}
 	dead_animals = []
 	money = 600
 	inv = {"pistol": 1, "assault_rifle": 1, "bolt_action": 1, "ammo": 25, "ammo_pistol": 36, "ammo_ak": 60, "knife": 1, "flashlight": 1, "beer": 3, "cigarettes": 10, "snack": 2}
@@ -519,6 +545,7 @@ func reset_new_game() -> void:
 	stamina = 100.0
 	bac = 0.0
 	truck = {model = "l200", paint = 0, upgrades = {}, fuel = 70.0, damage = 0.0, cargo = [], trailer = false}
+	vehicle_lock_mode = Ownership.LOCK_FRIENDS
 	owned_vehicles = ["l200"]
 	house = -1
 	furniture = []
