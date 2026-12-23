@@ -1401,6 +1401,7 @@ func exit_vehicle() -> void:
 	driving = false
 	rig.set_target(player, 1.65, 5.0, false, _foot_fp)
 	hud.set_driving(false)
+	_clear_vehicle_alerts()
 	player.hand.select("none")
 
 
@@ -1584,6 +1585,7 @@ func on_vehicle_repaired(msg: String) -> void:
 	if car and is_instance_valid(car):
 		car.broken = false
 		Sfx.play_3d(car, Sfx.repair_clank(), 0.0, randf_range(0.95, 1.05))
+	_clear_vehicle_alerts()
 	hud.toast(msg, 2.5)
 
 
@@ -1600,6 +1602,7 @@ func use_repair_kit() -> void:
 	if car and is_instance_valid(car):
 		if new_dmg < 0.99:
 			car.broken = false
+			_clear_vehicle_alerts()
 		Sfx.play_3d(car, Sfx.repair_clank(), 0.0, randf_range(0.95, 1.05))
 	hud.toast("Not-Reparatur fertig (Schaden: %d%%)" % int(round(new_dmg * 100.0)), 2.5)
 
@@ -1644,6 +1647,7 @@ func tow_truck_to_player() -> void:
 	GameState.truck.fuel = maxf(float(GameState.truck.fuel), 10.0)
 	GameState.truck.damage = 0.0
 	car.broken = false
+	_clear_vehicle_alerts()
 	hud.toast("Pannenhilfe: Fahrzeug repariert & bereit (10 l im Tank)")
 
 
@@ -1671,7 +1675,36 @@ func on_bought(item: String, _shop: String) -> void:
 	missions.event("bought", {id = item})
 
 
+func _clear_vehicle_alerts() -> void:
+	if hud != null:
+		hud.clear_alert_prefix("Motorschaden!")
+		hud.clear_alert_prefix("Tank leer!")
+
+
+func consume_sold_cargo(item_id: String, qty: int) -> void:
+	if item_id != "moonshine_keg" or qty <= 0:
+		return
+	var left := qty
+	if player != null and player.carrying != null and is_instance_valid(player.carrying) and str(player.carrying.get_meta("kind", "")) == "moonshine_keg":
+		player.carrying.queue_free()
+		player.carrying = null
+		left -= 1
+	if left > 0 and car != null and is_instance_valid(car):
+		for i in range(car.cargo.size() - 1, -1, -1):
+			var n: Node3D = car.cargo[i]
+			if not is_instance_valid(n):
+				car.cargo.remove_at(i)
+				continue
+			if str(n.get_meta("kind", "")) == "moonshine_keg":
+				car.cargo.remove_at(i)
+				n.queue_free()
+				left -= 1
+				if left <= 0:
+					break
+
+
 func on_sold(item: String, n: int, _shop: String) -> void:
+	consume_sold_cargo(item, n)
 	missions.event("sold", {id = item, n = n})
 
 
@@ -3078,6 +3111,10 @@ func _process(delta: float) -> void:
 			hud.set_alert("Tank leer! Reservekanister oder Pannenhilfe (Handy)")
 		elif car.broken:
 			hud.set_alert("Motorschaden! Tankstelle, Werkzeugkoffer oder Pannenhilfe (Handy)")
+		else:
+			_clear_vehicle_alerts()
+	else:
+		_clear_vehicle_alerts()
 	if waypoint != Vector2.INF and pos2.distance_to(waypoint) < 15.0:
 		set_waypoint(Vector2.INF)
 		hud.toast("Ziel erreicht")

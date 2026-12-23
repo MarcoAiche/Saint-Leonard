@@ -237,18 +237,18 @@ static func shop(game: Node, id: String) -> void:
 			sell_btn.pressed.connect(func():
 				var sell_q: int = qty[0]
 				if inv_n > 0:
+					var req_q: int = mini(sell_q, inv_n)
 					if Net.is_client():
-						Net.economy_updated.connect(func(_m: String):
+						Net.economy_updated.connect(func(msg: String):
+							if msg.begins_with("+$"):
+								game.on_sold(item_id, req_q, id)
 							if is_instance_valid(body):
 								reopen.call(), CONNECT_ONE_SHOT)
-						Net.request_sell(id, item_id, mini(sell_q, inv_n))
+						Net.request_sell(id, item_id, req_q)
 						return
-					GameState.sell(item_id, unit_price, mini(sell_q, inv_n))
+					GameState.sell(item_id, unit_price, req_q)
 				else:
 					GameState.add_money(unit_price)
-				if carried_keg and (inv_n == 0 or sell_q >= total_n) and is_instance_valid(game.player.carrying):
-					game.player.carrying.queue_free()
-					game.player.carrying = null
 				game.on_sold(item_id, sell_q, id)
 				reopen.call())
 			h.add_child(sell_btn)

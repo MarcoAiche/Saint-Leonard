@@ -1143,6 +1143,11 @@ func set_alert(text: String) -> void:
 	_alert.text = text
 
 
+func clear_alert_prefix(prefix: String) -> void:
+	if _alert != null and _alert.text.begins_with(prefix):
+		_alert.text = ""
+
+
 func toast(text: String, seconds := 2.5) -> void:
 	_toast.text = text
 	_toast_time = seconds

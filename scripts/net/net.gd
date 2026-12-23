@@ -448,6 +448,24 @@ func _world_tick(t: float, d: int, w: String, wet: float) -> void:
 	GameState.wetness = wet
 
 
+func _sanitize_inv(raw: Variant) -> Dictionary:
+	var out := {}
+	if raw is Dictionary:
+		for k in (raw as Dictionary):
+			var id_s := str(k)
+			var cnt := int((raw as Dictionary)[k])
+			if cnt > 0 and Items.ITEMS.has(id_s):
+				out[id_s] = cnt
+	return out
+
+
+func sync_profile_now() -> void:
+	if is_client() and connected_ok():
+		if game and game.has_method("_sync_state_for_save"):
+			game._sync_state_for_save()
+		_save_profile.rpc_id(1, GameState.player_name, GameState.profile_dict())
+
+
 @rpc("any_peer", "reliable")
 func _save_profile(pname: String, prof: Dictionary) -> void:
 	if not is_server():
@@ -463,8 +481,7 @@ func _save_profile(pname: String, prof: Dictionary) -> void:
 			var merged := prof.duplicate(true)
 			if existing_prof.has("money"):
 				merged["money"] = int(existing_prof["money"])
-			if existing_prof.has("inv"):
-				merged["inv"] = existing_prof["inv"]
+			merged["inv"] = _sanitize_inv(prof.get("inv", {}))
 			profiles[owner_key] = merged
 		else:
 			profiles[owner_key] = prof
@@ -808,6 +825,7 @@ func _house_lock_set(plot: int, mode: String) -> void:
 
 func request_buy(shop_id: String, item_id: String, qty: int = 1) -> void:
 	if is_client() and connected_ok():
+		sync_profile_now()
 		_req_buy.rpc_id(1, shop_id, item_id, qty)
 
 
@@ -836,6 +854,7 @@ func _req_buy(shop_id: String, item_id: String, qty: int) -> void:
 
 func request_sell(shop_id: String, item_id: String, qty: int = 1) -> void:
 	if is_client() and connected_ok():
+		sync_profile_now()
 		_req_sell.rpc_id(1, shop_id, item_id, qty)
 
 
