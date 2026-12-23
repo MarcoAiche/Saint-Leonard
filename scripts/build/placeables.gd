@@ -130,7 +130,8 @@ static func _try_load_glb(type: String) -> Node3D:
 	}
 	var target_h: float = float(target_heights.get(type, 1.2))
 	var root := Node3D.new()
-	var model_node := AssetLoader.load_model(glb_path, target_h, func() -> Node3D: return Node3D.new(), false)
+	var center_xz := type in ["moonshine_keg", "empty_keg", "moonshine", "empty_bottle"]
+	var model_node := AssetLoader.load_model(glb_path, target_h, func() -> Node3D: return Node3D.new(), false, 1, center_xz)
 	if model_node == null or model_node.get_child_count() == 0:
 		root.free()
 		return null

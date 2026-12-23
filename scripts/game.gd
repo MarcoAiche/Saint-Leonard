@@ -1297,6 +1297,8 @@ func _drop_carried() -> void:
 	elif c != null and is_instance_valid(c):
 		if c.is_in_group("carryable_keg"):
 			_set_keg_carry_offset(c, false)
+			if car and is_instance_valid(car):
+				car._set_child_colliders(c, 16, 0)
 		var dp := player.global_position + player.facing * 1.2
 		c.global_position = Vector3(dp.x, world.height_at(dp.x, dp.z), dp.z)
 		c.rotation = Vector3(0.0, atan2(player.facing.x, player.facing.z), 0.0)

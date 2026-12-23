@@ -374,6 +374,14 @@ func _test_bed_layout_scene() -> void:
 		_assert_true(inst.get_node_or_null("Tarp") != null, "l200_bed_layout has Tarp node")
 		_assert_true(inst.get_node_or_null("Straps") != null, "l200_bed_layout has Straps node")
 		inst.free()
+	var al: GDScript = ResourceLoader.load("res://scripts/core/asset_loader.gd", "", ResourceLoader.CACHE_MODE_IGNORE) as GDScript
+	_assert_true(al != null, "asset_loader.gd loads standalone as GDScript")
+	if al != null and ResourceLoader.exists("res://assets/models/moonshine_keg.glb"):
+		var keg_m: Node3D = al.call("load_model", "res://assets/models/moonshine_keg.glb", 0.48, func() -> Node3D: return Node3D.new(), false, 1, true)
+		var kb: AABB = al.call("_compute_visual_aabb", keg_m)
+		var kc: Vector3 = kb.get_center()
+		_assert_true(absf(kc.x) < 0.05 and absf(kc.z) < 0.05, "moonshine_keg GLB centered on X/Z (center=%s)" % [kc])
+		keg_m.free()
 
 
 func _test_audio_assets_exist() -> void:

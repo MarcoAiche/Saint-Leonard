@@ -399,7 +399,7 @@ func _load_bed_layout() -> void:
 	if inst == null:
 		return
 	_bed_layout = inst
-	_bed_layout.position.y = _body.position.y if _body else 0.0
+	_bed_layout.transform = Transform3D(Basis.IDENTITY, Vector3(0.0, _body.position.y if _body else 0.0, 0.0))
 	add_child(_bed_layout)
 	var tn := _bed_layout.get_tarp_node()
 	if tn != null:
@@ -413,13 +413,19 @@ func _load_bed_layout() -> void:
 			_strap_node.visible = false
 
 
+func _set_child_colliders(n: Node3D, layer: int, mask: int) -> void:
+	for co in n.find_children("*", "CollisionObject3D", true, false):
+		(co as CollisionObject3D).collision_layer = layer
+		(co as CollisionObject3D).collision_mask = mask
+
+
 func _sync_cargo_lock() -> void:
 	var lock_on := strapped or tarp_on
 	for i in cargo.size():
 		var n := cargo[i]
 		if not is_instance_valid(n):
 			continue
-		if lock_on:
+		if lock_on or not (n is RigidBody3D):
 			_lock_cargo_strapped(n, i)
 		else:
 			_release_cargo_free(n)
@@ -483,6 +489,7 @@ func _lock_cargo_strapped(n: Node3D, slot_idx: int) -> void:
 		rb.collision_mask = 0
 		rb.linear_velocity = Vector3.ZERO
 		rb.angular_velocity = Vector3.ZERO
+	_set_child_colliders(n, 0, 0)
 	if n.get_parent() != self:
 		if n.get_parent():
 			n.get_parent().remove_child(n)
@@ -505,6 +512,8 @@ func _release_cargo_free(n: Node3D) -> void:
 		rb.freeze = false
 		rb.collision_layer = 16
 		rb.collision_mask = 1 | 4 | 16
+	elif n.is_in_group("carryable_keg"):
+		_set_child_colliders(n, 16, 0)
 	if n is RigidBody3D:
 		var rb2 := n as RigidBody3D
 		rb2.sleeping = false
@@ -521,7 +530,7 @@ func load_cargo(n: Node3D) -> bool:
 		n.scale = Vector3.ONE
 	var idx := cargo.size()
 	cargo.append(n)
-	if strapped or tarp_on:
+	if strapped or tarp_on or not (n is RigidBody3D):
 		_lock_cargo_strapped(n, idx)
 	else:
 		var host := get_parent() if get_parent() != null else self
@@ -557,7 +566,7 @@ func _check_cargo() -> void:
 		if not is_instance_valid(n) or n.is_queued_for_deletion():
 			cargo.erase(n)
 			continue
-		if strapped or tarp_on:
+		if strapped or tarp_on or not (n is RigidBody3D):
 			continue
 		var lp := to_local(n.global_position)
 		if absf(lp.x) > 1.25 or lp.z < -3.25 or lp.z > -0.15 or lp.y < -0.5 or lp.y > 2.5:

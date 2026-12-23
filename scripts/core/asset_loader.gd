@@ -11,7 +11,8 @@ static func load_model(
 	target_height: float,
 	fallback_callable: Callable,
 	apply_stylized_shading: bool = false,
-	render_layer: int = 1
+	render_layer: int = 1,
+	center_xz: bool = false
 ) -> Node3D:
 	if glb_path.is_empty() or not ResourceLoader.exists(glb_path):
 		var fb: Variant = fallback_callable.call()
@@ -31,12 +32,19 @@ static func load_model(
 	wrapper.add_child(inst)
 
 	var bounds := _compute_visual_aabb(inst)
+	var bcenter := bounds.get_center()
 	if bounds.size.y > 0.001 and target_height > 0.0:
 		var sc: float = target_height / bounds.size.y
 		inst.scale = Vector3.ONE * sc
 		inst.position.y = -bounds.position.y * sc
+		if center_xz:
+			inst.position.x = -bcenter.x * sc
+			inst.position.z = -bcenter.z * sc
 	elif bounds.size != Vector3.ZERO:
 		inst.position.y = -bounds.position.y
+		if center_xz:
+			inst.position.x = -bcenter.x
+			inst.position.z = -bcenter.z
 
 	_configure_meshes(inst, apply_stylized_shading, render_layer)
 	var anim := _find_animation_player(inst)
