@@ -42,7 +42,7 @@ var _requested := false
 
 func _ready() -> void:
 	unit_size = 3.0
-	max_distance = 45.0
+	max_distance = 25.0
 	volume_db = -6.0
 	_rng.seed = 99
 	_gen = AudioStreamGenerator.new()

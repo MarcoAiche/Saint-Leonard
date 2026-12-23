@@ -124,7 +124,7 @@ static func click() -> AudioStreamWAV:
 	return _cache["click"]
 
 
-## Umgebung: Vogelgezwitscher als 12-Sekunden-Schleife (ohne wellenförmiges Wind-Rauschen)
+## Umgebung: Wind und Vogelgezwitscher als 12-Sekunden-Schleife
 static func ambience() -> AudioStreamWAV:
 	if _cache.has("amb"):
 		return _cache["amb"]
@@ -134,6 +134,15 @@ static func ambience() -> AudioStreamWAV:
 	s.resize(n)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		lp += (rng.randf_range(-1, 1) - lp) * 0.02
+		lp2 += (lp - lp2) * 0.05
+		# Wind schwillt sanft an und ab (Periode passt in die Schleife)
+		var gust := 0.55 + 0.45 * sin(TAU * t / dur * 2.0) * sin(TAU * t / dur * 3.0 + 1.0)
+		s[i] = lp2 * 2.2 * gust
 	# Vögel: kurze Pfiffe mit Tonhöhenbogen
 	for k in 26:
 		var start := rng.randf_range(0.0, dur - 0.6)
@@ -191,7 +200,7 @@ static func ambience_swamp() -> AudioStreamWAV:
 	return _cache["amb_swamp"]
 
 
-## Dorf-Umgebung: dezente Spatzen/Dorflaute (ohne wellenförmiges Wind-Rauschen)
+## Dorf-Umgebung: sanfter Luftzug ohne dichten Waldgesang + ferner Dorfklang
 static func ambience_village() -> AudioStreamWAV:
 	if _cache.has("amb_village"):
 		return _cache["amb_village"]
@@ -201,6 +210,14 @@ static func ambience_village() -> AudioStreamWAV:
 	s.resize(n)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 217
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		lp += (rng.randf_range(-1, 1) - lp) * 0.015
+		lp2 += (lp - lp2) * 0.04
+		var breeze := 0.6 + 0.4 * sin(TAU * t / dur * 2.0)
+		s[i] = lp2 * 1.3 * breeze
 	# Wenige dezente Spatzen/Dorflaute
 	for k in 8:
 		var start := rng.randf_range(0.3, dur - 0.4)
@@ -228,7 +245,11 @@ static func play_2d(parent: Node, stream: AudioStream, volume_db := 0.0, pitch :
 	p.play()
 
 
-static func play_3d(parent: Node3D, stream: AudioStream, volume_db := 0.0, pitch := 1.0, bus_name := &"SFX", max_dist := 0.0, unit_size := 6.0) -> void:
+static func play_3d(parent: Node3D, stream: AudioStream, volume_db := 0.0, pitch := 1.0, bus_name := &"SFX", max_dist := 45.0, unit_size := 6.0) -> void:
+	if max_dist > 0.0 and parent.is_inside_tree():
+		var cam := parent.get_viewport().get_camera_3d()
+		if cam != null and cam.global_position.distance_to(parent.global_position) > max_dist:
+			return
 	var p := AudioStreamPlayer3D.new()
 	p.stream = stream
 	p.volume_db = volume_db

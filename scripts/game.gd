@@ -1945,8 +1945,8 @@ func start_festival() -> void:
 		_festival.add_child(l)
 		Placeables.box(_festival, Vector3(0.3, 0.3, 0.3), l.position, l.light_color)
 	var r := Radio.new()
-	r.max_distance = 80.0
-	r.unit_size = 12.0
+	r.max_distance = 30.0
+	r.unit_size = 5.0
 	_festival.add_child(r)
 	r.next_station()
 	for k in 5:
@@ -2475,6 +2475,7 @@ func _fire_fx() -> Node3D:
 	s.stream = Sfx.fire()
 	s.autoplay = true
 	s.unit_size = 3.0
+	s.max_distance = 22.0
 	s.volume_db = -6.0
 	root.add_child(s)
 	return root
@@ -2492,7 +2493,7 @@ func still_explode(entry: Dictionary) -> void:
 	var boom := Node3D.new()
 	add_child(boom)
 	boom.global_position = pos
-	Sfx.play_3d(boom, Sfx.explosion(), 10.0)
+	Sfx.play_3d_distance(boom, Sfx.explosion(), Sfx.explosion_distant(), 8.0, 0.9, DistantAudio.BOOM_MAX_DIST, DistantAudio.BOOM_FAR_THRESHOLD)
 	var flash := OmniLight3D.new()
 	flash.light_color = Color(1, 0.6, 0.2)
 	flash.omni_range = 30.0
@@ -3221,9 +3222,9 @@ func on_fx(kind: String, pos: Vector3) -> void:
 			n.add_child(flash)
 			create_tween().tween_property(flash, "light_energy", 0.0, 0.1)
 		"horn":
-			Sfx.play_3d(n, Sfx.horn(), 2.0, 1.0, &"SFX", 220.0, 12.0)
+			Sfx.play_3d(n, Sfx.horn(), 2.0, 1.0, &"SFX", 120.0, 10.0)
 		"burp":
-			Sfx.play_3d(n, Sfx.burp(), 2.0)
+			Sfx.play_3d(n, Sfx.burp(), 2.0, 1.0, &"SFX", 18.0, 3.0)
 		"boom":
 			Sfx.play_3d_distance(n, Sfx.explosion(), Sfx.explosion_distant(), 10.0, 1.0, DistantAudio.BOOM_MAX_DIST, DistantAudio.BOOM_FAR_THRESHOLD)
 			var light := OmniLight3D.new()

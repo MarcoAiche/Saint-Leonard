@@ -352,8 +352,12 @@ func _test_distant_audio() -> void:
 	_assert_eq(float(da.call("lowpass_hz", 850.0, 75.0, 850.0)), 650.0, "lowpass_hz muffled at max_dist")
 	var mid_hz: float = float(da.call("lowpass_hz", 462.5, 75.0, 850.0))
 	_assert_true(mid_hz > 650.0 and mid_hz < 1800.0, "lowpass_hz interpolates smoothly in midground")
-	_assert_true(bool(da.call("is_audible", 800.0, 850.0)), "is_audible true inside max_dist")
-	_assert_true(not bool(da.call("is_audible", 900.0, 850.0)), "is_audible false outside max_dist")
+	_assert_eq(float(da.get("SHOT_MAX_DIST")), 800.0, "SHOT_MAX_DIST is 800m")
+	_assert_eq(float(da.get("BOOM_MAX_DIST")), 1000.0, "BOOM_MAX_DIST is 1000m")
+	_assert_true(bool(da.call("is_audible", 750.0, 800.0)), "is_audible shot true at 750m")
+	_assert_true(not bool(da.call("is_audible", 850.0, 800.0)), "is_audible shot false at 850m")
+	_assert_true(bool(da.call("is_audible", 950.0, 1000.0)), "is_audible boom true at 950m")
+	_assert_true(not bool(da.call("is_audible", 1050.0, 1000.0)), "is_audible boom false at 1050m")
 
 
 func _test_audio_assets_exist() -> void:

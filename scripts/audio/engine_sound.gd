@@ -25,7 +25,10 @@ func _ready() -> void:
 	gen.mix_rate = RATE
 	gen.buffer_length = 0.12
 	stream = gen
-	unit_size = 10.0
+	unit_size = 8.0
+	max_distance = 75.0
+	attenuation_filter_cutoff_hz = 2200.0
+	attenuation_filter_db = -14.0
 	max_db = 3.0
 	volume_db = -4.0
 	bus = &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"

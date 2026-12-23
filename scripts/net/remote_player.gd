@@ -61,8 +61,8 @@ func setup(id: int, pname: String, outfit: Dictionary) -> void:
 	gen.mix_rate = 16000.0
 	gen.buffer_length = 0.5
 	voice.stream = gen
-	voice.unit_size = 6.0
-	voice.max_distance = 45.0
+	voice.unit_size = 5.0
+	voice.max_distance = 28.0
 	voice.position.y = 1.7
 	add_child(voice)
 	voice.play()

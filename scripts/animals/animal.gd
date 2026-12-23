@@ -97,8 +97,8 @@ func _ready() -> void:
 	_build_model()
 	_call = AudioStreamPlayer3D.new()
 	_call.stream = Sfx.animal_call("deer" if species in ["legend", "fox"] else species)
-	_call.unit_size = 10.0
-	_call.max_distance = 250.0
+	_call.unit_size = 8.0
+	_call.max_distance = 90.0
 	add_child(_call)
 	GameState.noise_made.connect(_on_noise)
 	_pick_wander()

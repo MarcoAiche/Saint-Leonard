@@ -51,6 +51,7 @@ func _ready() -> void:
 	_step_sound.stream = Sfx.footstep()
 	_step_sound.volume_db = -6.0
 	_step_sound.unit_size = 4.0
+	_step_sound.max_distance = 22.0
 	add_child(_step_sound)
 
 

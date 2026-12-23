@@ -48,7 +48,8 @@ func _ready() -> void:
 	add_child(_body)
 	_horn = AudioStreamPlayer3D.new()
 	_horn.stream = Sfx.horn()
-	_horn.unit_size = 14.0
+	_horn.unit_size = 10.0
+	_horn.max_distance = 120.0
 	add_child(_horn)
 	_radio = Radio.new()
 	_radio.position = Vector3(0, 1.0, 0.4)

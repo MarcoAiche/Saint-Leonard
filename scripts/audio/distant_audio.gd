@@ -6,9 +6,9 @@ extends RefCounted
 const SPEED_OF_SOUND: float = 343.0
 const MIN_DELAY_DIST: float = 35.0
 const MAX_DELAY_SEC: float = 2.5
-const SHOT_MAX_DIST: float = 850.0
+const SHOT_MAX_DIST: float = 800.0
 const SHOT_FAR_THRESHOLD: float = 75.0
-const BOOM_MAX_DIST: float = 1400.0
+const BOOM_MAX_DIST: float = 1000.0
 const BOOM_FAR_THRESHOLD: float = 95.0
 
 

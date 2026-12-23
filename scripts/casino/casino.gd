@@ -779,18 +779,22 @@ func _spin_roulette(result: int) -> void:
 	if Net.is_dedicated():
 		# Server: nur den Takt weiterführen
 		get_tree().create_timer(ROULETTE_SPIN_TIME).timeout.connect(func():
+			roulette_feed.clear()
 			roulette_phase = "bets"
 			roulette_t = ROULETTE_BET_TIME)
 		return
-	Sfx.play_2d(game, Sfx.roulette_ball(), -4.0)
+	var in_hall: bool = hall != null and game.player != null and hall.inside(game.player.global_position)
+	if in_hall or not roulette_bets.is_empty():
+		Sfx.play_2d(game, Sfx.roulette_ball(), -4.0)
 	get_tree().create_timer(ROULETTE_SPIN_TIME if Net.active() else 4.0).timeout.connect(func(): _roulette_result(result))
 	roulette_last = -2  # dreht
-	if hall and game.player and hall.inside(game.player.global_position):
+	if in_hall:
 		noise += 0.3
 
 
 func _roulette_result(result: int) -> void:
 	roulette_last = result
+	var had_bet := not roulette_bets.is_empty()
 	var win := 0
 	for bt in roulette_bets:
 		if result in bt.numbers:
@@ -800,20 +804,24 @@ func _roulette_result(result: int) -> void:
 	roulette_phase = "bets"
 	roulette_t = ROULETTE_BET_TIME
 	var col := "Grün" if result == 0 else ("Rot" if result in RED else "Schwarz")
+	var in_hall: bool = hall != null and game.player != null and hall.inside(game.player.global_position)
 	if win > 0:
 		GameState.add_money(win)
 		game.hud.toast("%d %s: Du gewinnst $%d!" % [result, col, win], 3.0)
 		Sfx.play_2d(game, Sfx.jingle(win >= 100), -4.0)
-	else:
+	elif had_bet or in_hall:
 		game.hud.toast("%d %s" % [result, col], 2.0)
 
 
-## Server: gemeinsamer Roulette-Takt
+## Server: gemeinsamer Roulette-Takt (läuft nur, wenn jemand gesetzt hat)
 func _process(delta: float) -> void:
 	if Net.active():
-		roulette_t -= delta
-		if Net.is_server() and roulette_phase == "bets" and roulette_t <= 0.0:
-			Net.roulette_spin(_rng.randi_range(0, 36))
+		if not roulette_feed.is_empty() or roulette_phase == "spin":
+			roulette_t -= delta
+			if Net.is_server() and roulette_phase == "bets" and roulette_t <= 0.0:
+				Net.roulette_spin(_rng.randi_range(0, 36))
+		else:
+			roulette_t = ROULETTE_BET_TIME
 	_process_poker(delta)
 	_process_raid(delta)
 
