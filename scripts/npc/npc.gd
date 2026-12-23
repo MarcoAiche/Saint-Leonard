@@ -11,6 +11,7 @@ var _label: Label3D
 var _bubble: Label3D
 var _say_cd := 0.0
 var _say_t := 0.0
+var _hit_cd := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -52,12 +53,35 @@ func _ready() -> void:
 		_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		_label.visibility_range_end = 30.0
 		add_child(_label)
+	if Economy.is_important_npc(display_name):
+		var hb := StaticBody3D.new()
+		hb.name = "BulletHitbox"
+		hb.collision_layer = 32
+		hb.collision_mask = 0
+		hb.set_meta("important_npc", self)
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(0.76, 1.85, 0.76)
+		cs.shape = box
+		cs.position = Vector3(0.0, 0.95, 0.0)
+		hb.add_child(cs)
+		add_child(hb)
+
+
+func on_shot() -> bool:
+	if _hit_cd > 0.0:
+		return false
+	_hit_cd = 4.0
+	say("Heast, bist narrisch?! Das kostet dich €1.000!", 5.0)
+	model.set_expression("pain")
+	return true
 
 
 func _process(delta: float) -> void:
 	_t += delta
 	_say_cd -= delta
 	_say_t -= delta
+	_hit_cd = maxf(0.0, _hit_cd - delta)
 	if _bubble:
 		_bubble.visible = _say_t > 0.0
 	var cam0 := get_viewport().get_camera_3d()

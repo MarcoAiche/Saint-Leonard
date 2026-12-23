@@ -589,7 +589,7 @@ static func open(game: Node, initial_tab := "weapons", initial_id := "bolt_actio
 		qammo_stock_lbl.text = "Im Inventar: %d Stk." % GameState.count(ammo_id)
 		var update_qammo := func():
 			qammo_qty_lbl.text = str(ammo_qty[0])
-			var cost := ammo_price * ammo_qty[0]
+			var cost: int = ammo_price * int(ammo_qty[0])
 			qammo_buy_btn.text = "Kaufen (%dx = %s)" % [ammo_qty[0], _fmt_euro(cost)]
 			qammo_buy_btn.disabled = not GameState.can_pay(cost)
 		for c in qammo_minus.pressed.get_connections():
@@ -766,7 +766,7 @@ static func open(game: Node, initial_tab := "weapons", initial_id := "bolt_actio
 
 			var upd_ammo := func():
 				q_lbl.text = str(a_qty[0])
-				var cost := price * a_qty[0]
+				var cost: int = price * int(a_qty[0])
 				b_buy.text = "Kaufen (%dx = %s)" % [a_qty[0], _fmt_euro(cost)]
 				b_buy.disabled = not GameState.can_pay(cost)
 			m_btn.pressed.connect(func():

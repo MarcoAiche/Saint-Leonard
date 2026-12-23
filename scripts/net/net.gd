@@ -16,8 +16,9 @@ signal player_joined(id: int, pname: String)
 signal player_left(id: int)
 signal chat(from: String, text: String)
 signal peers_changed  # Name, Kleidung oder Lobby-Status eines Mitspielers geändert
+signal economy_updated(msg: String)
 
-const VERSION := "0.5"
+const VERSION := "0.9"
 const PORT := 24680
 const MAX_PLAYERS := 16
 const SEND_RATE := 15.0
@@ -31,6 +32,7 @@ var server_name := "Saint Leonard"
 var password := ""
 var port := PORT
 var max_players := MAX_PLAYERS
+var friendly_fire := true
 var join_password := ""  # Passwort, mit dem sich dieser Client anmeldet
 var _send_t := 0.0
 var _police_t := 0.0
@@ -132,11 +134,13 @@ func _load_server_config() -> void:
 		password = cfg.get_value("server", "password", password)
 		port = int(cfg.get_value("server", "port", port))
 		max_players = int(cfg.get_value("server", "max_players", max_players))
+		friendly_fire = bool(cfg.get_value("server", "friendly_fire", friendly_fire))
 	else:
 		cfg.set_value("server", "name", server_name)
 		cfg.set_value("server", "password", "")
 		cfg.set_value("server", "port", PORT)
 		cfg.set_value("server", "max_players", MAX_PLAYERS)
+		cfg.set_value("server", "friendly_fire", true)
 		cfg.save(SERVER_CFG)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--port="):
@@ -147,6 +151,8 @@ func _load_server_config() -> void:
 			server_name = a.get_slice("=", 1)
 		elif a.begins_with("--max="):
 			max_players = int(a.get_slice("=", 1))
+		elif a == "--no-ff":
+			friendly_fire = false
 
 
 # ------------------------------------------------------------------ Starten
@@ -188,6 +194,8 @@ func join(address: String, pw := "") -> String:
 func leave_gracefully() -> void:
 	if is_client() and connected_ok():
 		_leaving = true
+		if game and game.has_method("_sync_state_for_save"):
+			game._sync_state_for_save()
 		_save_profile.rpc_id(1, GameState.player_name, GameState.profile_dict())
 		for i in 10:
 			await get_tree().process_frame
@@ -222,7 +230,7 @@ func peer_of(pname: String) -> int:
 # ------------------------------------------------------------------ Anmelden
 
 func _on_connected() -> void:
-	_register.rpc_id(1, GameState.player_name, GameState._colors_out(GameState.outfit), VERSION, join_password)
+	_register.rpc_id(1, GameState.player_name, GameState.effective_uid(), GameState._colors_out(GameState.outfit), VERSION, join_password)
 
 
 func _on_peer_connected(_id: int) -> void:
@@ -230,8 +238,10 @@ func _on_peer_connected(_id: int) -> void:
 
 
 func _on_peer_disconnected(id: int) -> void:
+	var owner_key := ""
 	if peers.has(id):
 		var n: String = peers[id].name
+		owner_key = str(peers[id].get("owner_key", ""))
 		if is_server():
 			print("[Server] %s hat das Spiel verlassen (%d online)" % [n, peers.size() - 1])
 		else:
@@ -240,6 +250,8 @@ func _on_peer_disconnected(id: int) -> void:
 	player_left.emit(id)
 	peers_changed.emit()
 	if is_server():
+		if not owner_key.is_empty() and GameState.world_vehicles.has(owner_key):
+			_parked_vehicle_set.rpc(owner_key, GameState.world_vehicles[owner_key])
 		GameState.save_game()
 		if game and game.casino and game.casino.poker:
 			for p in game.casino.poker.players:
@@ -248,7 +260,7 @@ func _on_peer_disconnected(id: int) -> void:
 
 
 @rpc("any_peer", "reliable")
-func _register(pname: String, outfit: Dictionary, version: String, pw: String) -> void:
+func _register(pname: String, puid: String, outfit: Dictionary, version: String, pw: String) -> void:
 	if not is_server():
 		return
 	var id := multiplayer.get_remote_sender_id()
@@ -270,18 +282,38 @@ func _register(pname: String, outfit: Dictionary, version: String, pw: String) -
 			if multiplayer.multiplayer_peer:
 				(multiplayer.multiplayer_peer as ENetMultiplayerPeer).disconnect_peer(id))
 		return
-	peers[id] = {name = pname, outfit = outfit, state = "lobby", ready = false}
-	var prof: Dictionary = profiles.get(pname, {})
+	var uid_clean := puid.strip_edges()
+	var uid_in_use := false
+	if not uid_clean.is_empty():
+		for pid in peers:
+			if str(peers[pid].get("owner_key", "")) == uid_clean:
+				uid_in_use = true
+				break
+	var owner_key := uid_clean if (not uid_clean.is_empty() and not uid_in_use) else pname
+	peers[id] = {name = pname, uid = uid_clean, owner_key = owner_key, outfit = outfit, state = "lobby", ready = false}
+	var prof: Dictionary = profiles.get(owner_key, {})
+	if prof.is_empty():
+		prof = profiles.get(pname, {})
+	var is_new_prof := prof.is_empty()
+	if is_new_prof:
+		prof = {
+			player_name = pname,
+			player_uid = owner_key,
+			money = 600,
+			inv = {"pistol": 1, "assault_rifle": 1, "bolt_action": 1, "ammo": 25, "ammo_pistol": 36, "ammo_ak": 60, "knife": 1, "flashlight": 1, "beer": 3, "cigarettes": 10, "snack": 2},
+			mags = {"bolt_action": 5, "pistol": 12, "assault_rifle": 30},
+		}
+		profiles[owner_key] = prof
 	var animals := []
 	if game and game.spawner:
 		for a in game.spawner.animals.values():
 			if is_instance_valid(a):
 				animals.append([a.species, a.global_position, a.net_id, 0])
-	var extra := {server_name = server_name, roulette_t = game.casino.roulette_t if game and game.casino else 20.0}
+	var extra := {server_name = server_name, friendly_fire = friendly_fire, roulette_t = game.casino.roulette_t if game and game.casino else 20.0}
 	_welcome.rpc_id(id, pname, prof, GameState.world_dict(), peers, animals, extra)
 	_peer_info.rpc(id, pname, outfit)
 	player_joined.emit(id, pname)
-	print("[Server] %s ist da (%s, %d online)" % [pname, "bekanntes Profil" if not prof.is_empty() else "neues Profil", peers.size()])
+	print("[Server] %s ist da (%s, %d online)" % [pname, "neues Profil" if is_new_prof else "bekanntes Profil", peers.size()])
 
 
 @rpc("authority", "reliable")
@@ -301,6 +333,7 @@ func _welcome(pname: String, prof: Dictionary, world: Dictionary, all_peers: Dic
 		GameState.apply_profile(prof)
 	GameState.apply_world(world)
 	server_name = extra.get("server_name", "Saint Leonard")
+	friendly_fire = bool(extra.get("friendly_fire", true))
 	peers = all_peers
 	connected.emit()
 	peers_changed.emit()
@@ -388,6 +421,8 @@ func _process(delta: float) -> void:
 		_profile_t -= delta
 		if _profile_t <= 0.0:
 			_profile_t = 20.0
+			if game and game.has_method("_sync_state_for_save"):
+				game._sync_state_for_save()
 			_save_profile.rpc_id(1, GameState.player_name, GameState.profile_dict())
 	else:
 		_animal_t -= delta
@@ -420,7 +455,19 @@ func _save_profile(pname: String, prof: Dictionary) -> void:
 	# nur das eigene Profil darf gespeichert werden
 	var id := multiplayer.get_remote_sender_id()
 	if peers.has(id) and peers[id].name == pname:
-		profiles[pname] = prof
+		var owner_key := str(peers[id].get("owner_key", pname))
+		var dt := get_node_or_null("/root/DebugTools")
+		var is_mptest: bool = dt != null and dt.get("args") is Dictionary and (dt.get("args") as Dictionary).has("mptest")
+		if not is_mptest and profiles.has(owner_key) and profiles[owner_key] is Dictionary:
+			var existing_prof: Dictionary = profiles[owner_key]
+			var merged := prof.duplicate(true)
+			if existing_prof.has("money"):
+				merged["money"] = int(existing_prof["money"])
+			if existing_prof.has("inv"):
+				merged["inv"] = existing_prof["inv"]
+			profiles[owner_key] = merged
+		else:
+			profiles[owner_key] = prof
 
 
 ## Spielerzustand: Position, Blick, Zustand (Bits: 1 fährt, 2 geduckt, 4 zielt, 8 ohnmächtig), Sitz
@@ -435,8 +482,67 @@ func pstate(pos: Vector3, yaw: float, pitch: float, flags: int, seat_owner: int,
 @rpc("any_peer", "unreliable_ordered")
 func vstate(xf: Transform3D, vel: Vector3, look: Dictionary) -> void:
 	var id := multiplayer.get_remote_sender_id()
-	if game:
+	if is_server() and peers.has(id):
+		var owner_key := str(peers[id].get("owner_key", peers[id].name))
+		var existing: Dictionary = GameState.world_vehicles.get(owner_key, {})
+		var eul := xf.basis.get_euler()
+		var lm := str(look.get("lock_mode", existing.get("lock_mode", Ownership.LOCK_FRIENDS)))
+		if not Ownership.is_valid_lock(lm):
+			lm = Ownership.LOCK_FRIENDS
+		GameState.world_vehicles[owner_key] = {
+			owner_uid = str(peers[id].get("uid", "")),
+			owner_name = str(peers[id].get("name", "")),
+			vehicle_id = str(look.get("model", existing.get("vehicle_id", "l200"))),
+			lock_mode = lm,
+			pos = [xf.origin.x, xf.origin.y, xf.origin.z],
+			rot = [eul.x, eul.y, eul.z],
+			fuel = float(look.get("fuel", existing.get("fuel", 70.0))),
+			damage = float(look.get("damage", existing.get("damage", 0.0))),
+			paint = int(look.get("paint", existing.get("paint", 0))),
+			cargo = look.get("cargo", []),
+			lights = bool(look.get("lights", false)),
+		}
+	if game and not is_dedicated():
 		game.on_remote_truck(id, xf, vel, look)
+
+
+@rpc("authority", "reliable", "call_remote")
+func _parked_vehicle_set(owner_key: String, info: Dictionary) -> void:
+	GameState.world_vehicles[owner_key] = info
+	if game and game.has_method("refresh_parked_trucks"):
+		game.refresh_parked_trucks()
+
+
+func set_vehicle_lock(mode: String) -> void:
+	if not Ownership.is_valid_lock(mode):
+		return
+	GameState.vehicle_lock_mode = mode
+	var key := GameState.effective_uid()
+	if GameState.world_vehicles.has(key):
+		GameState.world_vehicles[key]["lock_mode"] = mode
+	if is_client() and connected_ok():
+		_req_vehicle_lock.rpc_id(1, mode)
+
+
+@rpc("any_peer", "reliable")
+func _req_vehicle_lock(mode: String) -> void:
+	if not is_server() or not Ownership.is_valid_lock(mode):
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not peers.has(id):
+		return
+	var owner_key := str(peers[id].get("owner_key", peers[id].name))
+	if not GameState.world_vehicles.has(owner_key):
+		GameState.world_vehicles[owner_key] = {
+			owner_uid = str(peers[id].get("uid", "")),
+			owner_name = str(peers[id].get("name", "")),
+			vehicle_id = "l200",
+			lock_mode = mode,
+		}
+	else:
+		GameState.world_vehicles[owner_key]["lock_mode"] = mode
+	_parked_vehicle_set.rpc(owner_key, GameState.world_vehicles[owner_key])
+	GameState.save_game()
 
 
 func _send_animals() -> void:
@@ -623,7 +729,7 @@ func request_house(plot: int, type: int) -> void:
 	if is_client():
 		_req_house.rpc_id(1, plot, type, GameState.player_name)
 	else:
-		_apply_house(plot, type, GameState.player_name)
+		_apply_house(plot, type, GameState.player_name, GameState.effective_uid())
 
 
 @rpc("any_peer", "reliable")
@@ -631,12 +737,13 @@ func _req_house(plot: int, type: int, pname: String) -> void:
 	if not is_server():
 		return
 	var id := multiplayer.get_remote_sender_id()
+	var puid := str(peers.get(id, {}).get("owner_key", ""))
 	var ok := not GameState.houses.has(str(plot))
 	for k in GameState.houses:
-		if GameState.houses[k].owner == pname:
+		if Ownership.is_owner(GameState.houses[k], puid, pname):
 			ok = false  # jeder nur ein Haus
 	if ok:
-		_apply_house(plot, type, pname)
+		_apply_house(plot, type, pname, puid)
 	_house_result.rpc_id(id, plot, type, ok)
 
 
@@ -646,22 +753,287 @@ func _house_result(plot: int, type: int, ok: bool) -> void:
 		game.on_house_result(plot, type, ok)
 
 
-func _apply_house(plot: int, type: int, pname: String) -> void:
-	GameState.houses[str(plot)] = {owner = pname, type = type}
+func _apply_house(plot: int, type: int, pname: String, puid := "") -> void:
+	GameState.houses[str(plot)] = {owner = pname, owner_uid = puid, type = type, lock_mode = Ownership.LOCK_OWNER}
 	GameState.world_changed.emit()
 	if active():
-		_house_set.rpc(plot, type, pname)
+		_house_set.rpc(plot, type, pname, puid, Ownership.LOCK_OWNER)
 
 
 @rpc("authority", "reliable", "call_remote")
-func _house_set(plot: int, type: int, pname: String) -> void:
-	GameState.houses[str(plot)] = {owner = pname, type = type}
+func _house_set(plot: int, type: int, pname: String, puid := "", lock_mode := Ownership.LOCK_OWNER) -> void:
+	GameState.houses[str(plot)] = {owner = pname, owner_uid = puid, type = type, lock_mode = lock_mode}
 	GameState.world_changed.emit()
+
+
+func set_house_lock(plot: int, mode: String) -> void:
+	if not Ownership.is_valid_lock(mode):
+		return
+	var key := str(plot)
+	if is_client() and connected_ok():
+		_req_house_lock.rpc_id(1, plot, mode)
+	elif GameState.houses.has(key) and Ownership.is_owner(GameState.houses[key], GameState.effective_uid(), GameState.player_name):
+		GameState.houses[key]["lock_mode"] = mode
+		if game and game.landmarks and plot >= 0 and plot < game.landmarks.plots.size():
+			game.refresh_plot(game.landmarks.plots[plot])
+		GameState.save_game()
+
+
+@rpc("any_peer", "reliable")
+func _req_house_lock(plot: int, mode: String) -> void:
+	if not is_server() or not Ownership.is_valid_lock(mode):
+		return
+	var id := multiplayer.get_remote_sender_id()
+	var key := str(plot)
+	if not peers.has(id) or not GameState.houses.has(key):
+		return
+	if not Ownership.is_owner(GameState.houses[key], str(peers[id].get("owner_key", "")), str(peers[id].get("name", ""))):
+		return
+	GameState.houses[key]["lock_mode"] = mode
+	_house_lock_set.rpc(plot, mode)
+	GameState.save_game()
+
+
+@rpc("authority", "reliable", "call_remote")
+func _house_lock_set(plot: int, mode: String) -> void:
+	var key := str(plot)
+	if not GameState.houses.has(key):
+		return
+	GameState.houses[key]["lock_mode"] = mode
+	if game and game.landmarks and plot >= 0 and plot < game.landmarks.plots.size():
+		game.refresh_plot(game.landmarks.plots[plot])
+
+
+# ------------------------------------------------------------------ Wirtschaft & Friendly Fire
+
+func request_buy(shop_id: String, item_id: String, qty: int = 1) -> void:
+	if is_client() and connected_ok():
+		_req_buy.rpc_id(1, shop_id, item_id, qty)
+
+
+@rpc("any_peer", "reliable")
+func _req_buy(shop_id: String, item_id: String, qty: int) -> void:
+	if not is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not peers.has(id):
+		return
+	var owner_key := str(peers[id].get("owner_key", peers[id].name))
+	var prof: Dictionary = profiles.get(owner_key, {})
+	if not prof.has("inv") or not (prof["inv"] is Dictionary):
+		prof["inv"] = {}
+	var res := Economy.validate_buy(int(prof.get("money", 0)), item_id, shop_id, qty)
+	if bool(res.get("ok", false)):
+		prof["money"] = int(res.new_wallet)
+		var inv_d: Dictionary = prof["inv"]
+		inv_d[item_id] = int(inv_d.get(item_id, 0)) + int(res.gives_qty)
+		profiles[owner_key] = prof
+		GameState.save_game()
+		_economy_sync.rpc_id(id, int(prof["money"]), inv_d, "", item_id, shop_id, true)
+	else:
+		_economy_sync.rpc_id(id, int(prof.get("money", 0)), prof["inv"], str(res.get("error", "Fehler")), item_id, shop_id, false)
+
+
+func request_sell(shop_id: String, item_id: String, qty: int = 1) -> void:
+	if is_client() and connected_ok():
+		_req_sell.rpc_id(1, shop_id, item_id, qty)
+
+
+@rpc("any_peer", "reliable")
+func _req_sell(shop_id: String, item_id: String, qty: int) -> void:
+	if not is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not peers.has(id):
+		return
+	var owner_key := str(peers[id].get("owner_key", peers[id].name))
+	var prof: Dictionary = profiles.get(owner_key, {})
+	if not prof.has("inv") or not (prof["inv"] is Dictionary):
+		prof["inv"] = {}
+	var inv_d: Dictionary = prof["inv"]
+	var res := Economy.validate_sell(inv_d, item_id, shop_id, qty)
+	if bool(res.get("ok", false)):
+		var rem: int = int(res.remaining)
+		if rem <= 0:
+			inv_d.erase(item_id)
+		else:
+			inv_d[item_id] = rem
+		prof["money"] = int(prof.get("money", 0)) + int(res.payout)
+		profiles[owner_key] = prof
+		GameState.save_game()
+		_economy_sync.rpc_id(id, int(prof["money"]), inv_d, "+$%d (%dx %s)" % [int(res.payout), qty, Items.display(item_id)], item_id, shop_id, false)
+	else:
+		_economy_sync.rpc_id(id, int(prof.get("money", 0)), inv_d, str(res.get("error", "Fehler")), item_id, shop_id, false)
+
+
+func request_give_money(target_name: String, amount: int) -> void:
+	if is_client() and connected_ok():
+		_req_give_money.rpc_id(1, target_name, amount)
+
+
+@rpc("any_peer", "reliable")
+func _req_give_money(target_name: String, amount: int) -> void:
+	if not is_server():
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not peers.has(sender_id):
+		return
+	var target_id := 0
+	for pid in peers:
+		if str(peers[pid].name).to_lower() == target_name.strip_edges().to_lower():
+			target_id = pid
+			break
+	var s_key := str(peers[sender_id].get("owner_key", peers[sender_id].name))
+	var s_prof: Dictionary = profiles.get(s_key, {})
+	if target_id == 0 or target_id == sender_id:
+		_economy_sync.rpc_id(sender_id, int(s_prof.get("money", 0)), s_prof.get("inv", {}), "Spieler nicht gefunden", "", "", false)
+		return
+	var res := Economy.validate_transfer(int(s_prof.get("money", 0)), amount)
+	if not bool(res.get("ok", false)):
+		_economy_sync.rpc_id(sender_id, int(s_prof.get("money", 0)), s_prof.get("inv", {}), str(res.get("error", "Fehler")), "", "", false)
+		return
+	var t_key := str(peers[target_id].get("owner_key", peers[target_id].name))
+	var t_prof: Dictionary = profiles.get(t_key, {})
+	s_prof["money"] = int(res.new_sender_wallet)
+	t_prof["money"] = int(t_prof.get("money", 0)) + amount
+	profiles[s_key] = s_prof
+	profiles[t_key] = t_prof
+	GameState.save_game()
+	_economy_sync.rpc_id(sender_id, int(s_prof["money"]), s_prof.get("inv", {}), "Du hast %s $%d gegeben" % [str(peers[target_id].name), amount], "", "", false)
+	_economy_sync.rpc_id(target_id, int(t_prof["money"]), t_prof.get("inv", {}), "%s hat dir $%d gegeben" % [str(peers[sender_id].name), amount], "", "", false)
+
+
+@rpc("authority", "reliable")
+func _economy_sync(new_money: int, new_inv: Dictionary, msg: String, item_id: String, shop_id: String, bought: bool) -> void:
+	GameState.money = new_money
+	var typed_inv := {}
+	for k in new_inv:
+		var v := int(new_inv[k])
+		if v > 0:
+			typed_inv[k] = v
+	GameState.inv = typed_inv
+	GameState.money_changed.emit(GameState.money)
+	GameState.inventory_changed.emit()
+	if bought and msg.is_empty() and game != null and game.has_method("on_bought"):
+		game.on_bought(item_id, shop_id)
+	if not msg.is_empty() and game != null and game.get("hud") != null:
+		game.hud.toast(msg, 2.5)
+	economy_updated.emit(msg)
+
+
+func report_npc_penalty(npc_name: String) -> void:
+	if is_client() and connected_ok():
+		_req_npc_penalty.rpc_id(1, npc_name)
+
+
+@rpc("any_peer", "reliable")
+func _req_npc_penalty(npc_name: String) -> void:
+	if not is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not peers.has(id) or not Economy.is_important_npc(npc_name):
+		return
+	var owner_key := str(peers[id].get("owner_key", peers[id].name))
+	var prof: Dictionary = profiles.get(owner_key, {})
+	prof["money"] = Economy.apply_npc_penalty(int(prof.get("money", 0)))
+	profiles[owner_key] = prof
+	GameState.police_heat += 3.0
+	GameState.save_game()
+	var msg := "Strafe für Angriff auf %s: -€%d" % [npc_name, Economy.IMPORTANT_NPC_PENALTY]
+	_economy_sync.rpc_id(id, int(prof["money"]), prof.get("inv", {}), msg, "", "", false)
+
+
+func friendly_fire_hit(target_peer_id: int) -> void:
+	if is_client() and connected_ok() and target_peer_id > 0:
+		_req_ff_hit.rpc_id(1, target_peer_id)
+
+
+@rpc("any_peer", "reliable")
+func _req_ff_hit(target_peer_id: int) -> void:
+	if not is_server() or not friendly_fire:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not peers.has(sender_id) or not peers.has(target_peer_id) or sender_id == target_peer_id:
+		return
+	_knockdown_hit.rpc_id(target_peer_id, str(peers[sender_id].name))
+
+
+@rpc("authority", "reliable")
+func _knockdown_hit(shooter_name: String) -> void:
+	if game != null and game.has_method("on_friendly_fire_hit"):
+		game.on_friendly_fire_hit(shooter_name)
+
+
+# ------------------------------------------------------------------ Reparatur & Freunde tragen
+
+func request_repair(damage: float) -> void:
+	if is_client() and connected_ok():
+		_req_repair.rpc_id(1, damage)
+
+
+@rpc("any_peer", "reliable")
+func _req_repair(damage: float) -> void:
+	if not is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not peers.has(id) or not RepairLogic.needs_repair(damage):
+		return
+	var owner_key := str(peers[id].get("owner_key", peers[id].name))
+	var prof: Dictionary = profiles.get(owner_key, {})
+	var cost := RepairLogic.repair_cost(damage)
+	var wallet := int(prof.get("money", 0))
+	if wallet < cost:
+		_repair_sync.rpc_id(id, wallet, false, "Zu wenig Geld ($%d benötigt)" % cost)
+		return
+	prof["money"] = wallet - cost
+	profiles[owner_key] = prof
+	GameState.save_game()
+	_repair_sync.rpc_id(id, int(prof["money"]), true, "Fahrzeug repariert! (-$%d)" % cost)
+
+
+@rpc("authority", "reliable")
+func _repair_sync(new_money: int, ok: bool, msg: String) -> void:
+	GameState.money = new_money
+	GameState.money_changed.emit(GameState.money)
+	if ok and game != null and game.has_method("on_vehicle_repaired"):
+		game.on_vehicle_repaired(msg)
+	elif not msg.is_empty() and game != null and game.get("hud") != null:
+		game.hud.toast(msg, 2.5)
+
+
+func carry_friend_cmd(target_peer_id: int, action: String, pos: Vector3 = Vector3.ZERO) -> void:
+	if is_client() and connected_ok() and target_peer_id > 0:
+		_req_carry_friend.rpc_id(1, target_peer_id, action, pos)
+
+
+@rpc("any_peer", "reliable")
+func _req_carry_friend(target_peer_id: int, action: String, pos: Vector3) -> void:
+	if not is_server():
+		return
+	if not action in ["pickup", "move", "drop", "load_bed"]:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not peers.has(sender_id) or not peers.has(target_peer_id) or sender_id == target_peer_id:
+		return
+	_carry_friend_evt.rpc_id(target_peer_id, sender_id, str(peers[sender_id].name), action, pos)
+
+
+@rpc("authority", "reliable")
+func _carry_friend_evt(carrier_id: int, carrier_name: String, action: String, pos: Vector3) -> void:
+	if game != null and game.has_method("on_carry_friend_evt"):
+		game.on_carry_friend_evt(carrier_id, carrier_name, action, pos)
 
 
 # ------------------------------------------------------------------ Chat
 
 func send_chat(text: String) -> void:
+	if is_client() and text.begins_with("/give "):
+		var parts := text.strip_edges().split(" ", false)
+		if parts.size() >= 3 and parts[parts.size() - 1].is_valid_int():
+			var amount := int(parts[parts.size() - 1])
+			var target_name := " ".join(parts.slice(1, parts.size() - 1))
+			request_give_money(target_name, amount)
+			return
 	_chat.rpc(GameState.player_name, text)
 	GameState.notify(GameState.player_name, text)
 

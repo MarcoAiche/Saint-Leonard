@@ -71,8 +71,12 @@ func _ready() -> void:
 		# Testserver: eine Weile laufen, dann Spielstand prüfen und beenden
 		await get_tree().create_timer(float(args.get("quit_after", 120))).timeout
 		GameState.save_game()
-		var d = JSON.parse_string(FileAccess.get_file_as_string("%s/%s.json" % [GameState.SAVE_DIR, GameState.slot]))
-		print("[Server] Gespeichert: Profile %s, %d aufgestellt, Häuser %s" % [d.get("profiles", {}).keys(), d.world.placed.size(), d.world.houses])
+		var sdir: String = GameState.save_dir.path_join(GameState.slot)
+		var d: Dictionary = SaveManager.read_json_safe(sdir.path_join("world_save.json"))
+		var w: Dictionary = d.get("world", {}) if d.get("world", null) is Dictionary else {}
+		var profs: Dictionary = SaveManager.load_server_profiles(sdir, d.get("profiles", {}) if d.get("profiles", null) is Dictionary else {})
+		var placed_n: int = (w.get("placed", []) as Array).size() if w.get("placed", null) is Array else 0
+		print("[Server] Gespeichert: Profile %s, %d aufgestellt, Häuser %s" % [profs.keys(), placed_n, w.get("houses", {})])
 		await _quit()
 		return
 	if args.has("mptest") and Net.is_client():

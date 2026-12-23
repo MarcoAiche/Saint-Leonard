@@ -83,7 +83,6 @@ var _poi_list: VBoxContainer
 var _poi_entries: Array = []
 
 # Fehler melden Tab
-const BUG_LIST_PATH := "/Users/s.h./Documents/Saint Leonard/Gemeldete Fehler.md"
 var _bug_edit: TextEdit
 var _bug_status: Label
 var _bug_list: VBoxContainer
@@ -545,6 +544,15 @@ func _build_tab_bug(parent: Control) -> Control:
 	_bug_status.add_theme_color_override("font_color", COL_GREEN_BAR)
 	foot.add_child(_bug_status)
 
+	var open_dir := Button.new()
+	open_dir.text = "Ordner öffnen"
+	open_dir.custom_minimum_size = Vector2(180, 50)
+	open_dir.add_theme_font_size_override("font_size", 17)
+	open_dir.add_theme_stylebox_override("normal", _glass_box(COL_CARD, 12, 1, COL_BORDER_SUBTLE, 12))
+	open_dir.add_theme_stylebox_override("hover", _glass_box(COL_TEAL, 12, 1, COL_GOLD, 12))
+	open_dir.pressed.connect(_open_user_folder)
+	foot.add_child(open_dir)
+
 	var send := Button.new()
 	send.text = "Bericht speichern"
 	send.custom_minimum_size = Vector2(220, 50)
@@ -573,6 +581,15 @@ func _build_tab_bug(parent: Control) -> Control:
 	return c.card
 
 
+func _open_user_folder() -> void:
+	Sfx.play_2d(self, Sfx.click(), -6.0)
+	var abs_dir: String = ProjectSettings.globalize_path("user://")
+	if DisplayServer.get_name() != "headless":
+		OS.shell_open(abs_dir)
+	_bug_status.add_theme_color_override("font_color", COL_MUTED)
+	_bug_status.text = "Ordner: %s" % abs_dir
+
+
 func _submit_bug_report() -> void:
 	Sfx.play_2d(self, Sfx.click(), -6.0)
 	var msg := _bug_edit.text.strip_edges()
@@ -583,35 +600,27 @@ func _submit_bug_report() -> void:
 	var pos := Vector3.ZERO
 	if _last_game and _last_game.get("player") and is_instance_valid(_last_game.player):
 		pos = _last_game.player.global_position
-	var meta := "[%s | Tag %d %s | %s | Pos (%.1f, %.1f, %.1f) | €%d]" % [
-		Time.get_datetime_string_from_system(), GameState.day, GameState.clock_text(),
-		GameState.weather, pos.x, pos.y, pos.z, GameState.money
-	]
-	var clean_msg := msg.replace("\n", " ")
-	var line := "%s %s\n" % [meta, clean_msg]
-	var existing := FileAccess.get_file_as_string("user://bug_reports.log") if FileAccess.file_exists("user://bug_reports.log") else ""
-	var f := FileAccess.open("user://bug_reports.log", FileAccess.WRITE)
-	if f:
-		f.store_string(existing + line)
-		f.close()
-	var saved_extra := false
-	if DirAccess.dir_exists_absolute(BUG_LIST_PATH.get_base_dir()):
-		var md_line := "- [ ] `%s` %s\n" % [meta, clean_msg]
-		var md_existing := ""
-		if FileAccess.file_exists(BUG_LIST_PATH):
-			md_existing = FileAccess.get_file_as_string(BUG_LIST_PATH)
-			if not md_existing.is_empty() and not md_existing.ends_with("\n"):
-				md_existing += "\n"
-		else:
-			md_existing = "# Saint Leonard — Gemeldete Fehler (Posteingang)\n\n## Eingegangene Meldungen\n\n"
-		var mf := FileAccess.open(BUG_LIST_PATH, FileAccess.WRITE)
-		if mf:
-			mf.store_string(md_existing + md_line)
-			mf.close()
-			saved_extra = true
+	var meta: Dictionary = {
+		"timestamp": Time.get_datetime_string_from_system(),
+		"version": Net.VERSION,
+		"mode": Net.mode,
+		"player": GameState.player_name,
+		"day": GameState.day,
+		"clock": GameState.clock_text(),
+		"weather": GameState.weather,
+		"pos": pos,
+		"money": GameState.money,
+		"fps": Engine.get_frames_per_second(),
+	}
+	var entry: String = BugReporter.format_entry(meta, msg)
+	var ok: bool = BugReporter.append_report(BugReporter.REPORT_PATH, entry)
 	_bug_edit.text = ""
-	_bug_status.add_theme_color_override("font_color", COL_GREEN_BAR)
-	_bug_status.text = "In „Gemeldete Fehler“ gespeichert — danke!" if saved_extra else "Gespeichert in user://bug_reports.log — danke!"
+	if ok:
+		_bug_status.add_theme_color_override("font_color", COL_GREEN_BAR)
+		_bug_status.text = "Gespeichert in bug_reports.md — nutze „Ordner öffnen“ zum Teilen!"
+	else:
+		_bug_status.add_theme_color_override("font_color", COL_RED_BORDER)
+		_bug_status.text = "Fehler beim Speichern des Berichts."
 	_refresh_bug_list()
 
 
@@ -620,17 +629,7 @@ func _refresh_bug_list() -> void:
 		return
 	for ch in _bug_list.get_children():
 		ch.queue_free()
-	var entries: Array[String] = []
-	if FileAccess.file_exists(BUG_LIST_PATH):
-		for raw_line in FileAccess.get_file_as_string(BUG_LIST_PATH).split("\n"):
-			var t := raw_line.strip_edges()
-			if t.begins_with("- ["):
-				entries.append(t)
-	elif FileAccess.file_exists("user://bug_reports.log"):
-		for raw_line in FileAccess.get_file_as_string("user://bug_reports.log").split("\n"):
-			var t := raw_line.strip_edges()
-			if not t.is_empty():
-				entries.append(t)
+	var entries: Array[String] = BugReporter.read_entries(BugReporter.REPORT_PATH, BugReporter.LEGACY_LOG_PATH)
 	if entries.is_empty():
 		var empty_lbl := Label.new()
 		empty_lbl.text = "Noch keine Meldungen."

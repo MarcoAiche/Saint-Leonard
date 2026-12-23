@@ -10,7 +10,7 @@ const STAIR_W := 1.1
 const STAIR_FRONT := 1.9  # Treppe beginnt hier (z) und steigt nach hinten
 
 
-static func build(parent: Node3D, plot: Dictionary, type_idx: int, owner_name: String, world: WorldBuilder) -> Node3D:
+static func build(parent: Node3D, plot: Dictionary, type_idx: int, owner_name: String, world: WorldBuilder, locked := false) -> Node3D:
 	var h: Dictionary = Items.HOUSES[type_idx]
 	var size: Vector2 = h.size
 	var hx := size.x * 0.5
@@ -101,8 +101,11 @@ static func build(parent: Node3D, plot: Dictionary, type_idx: int, owner_name: S
 				wm.set_meta("night_energy", 2.0)
 				wm.add_to_group("night_emissive")
 			_b(root, Vector3(1.1, 0.05, 0.2), Vector3(hx * 0.5 * s, y - 0.55, -hz + 0.2), Placeables.WOOD)
-	# Tür (offen) und Namensschild
-	_b(root, Vector3(0.08, 2.2, 1.3), Vector3(door_w * 0.5 + 0.05, 1.25, hz + 0.6), Placeables.DARK_WOOD)
+	# Tür (offen oder abgeschlossen) und Namensschild
+	if locked:
+		_b(root, Vector3(door_w, 2.3, 0.2), Vector3(0, 1.25, hz), Placeables.DARK_WOOD, true)
+	else:
+		_b(root, Vector3(0.08, 2.2, 1.3), Vector3(door_w * 0.5 + 0.05, 1.25, hz + 0.6), Placeables.DARK_WOOD)
 	var sign := Label3D.new()
 	sign.text = owner_name
 	sign.font_size = 48

@@ -33,6 +33,18 @@ func setup(id: int, pname: String, outfit: Dictionary) -> void:
 	player_name = pname
 	model = CharacterModel.new(GameState._colors_in(outfit))
 	add_child(model)
+	var hitbox := StaticBody3D.new()
+	hitbox.collision_layer = 32  # Nur für Schuss-Raycast (kollidiert nicht mit Fahrzeugen auf Layer 2)
+	hitbox.collision_mask = 0
+	hitbox.set_meta("remote_peer_id", id)
+	var hb_col := CollisionShape3D.new()
+	var hb_shape := CapsuleShape3D.new()
+	hb_shape.radius = 0.38
+	hb_shape.height = 1.85
+	hb_col.shape = hb_shape
+	hb_col.position = Vector3(0, 0.95, 0)
+	hitbox.add_child(hb_col)
+	add_child(hitbox)
 	add_to_group("player_body")
 	add_to_group("remote_player")
 	_label = Label3D.new()

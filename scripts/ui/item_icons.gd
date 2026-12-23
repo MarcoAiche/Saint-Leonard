@@ -23,6 +23,11 @@ static func draw_icon(c: CanvasItem, r: Rect2, id: String) -> void:
 			c.draw_rect(Rect2(cx - Vector2(s * 0.3, s * 0.38), Vector2(s * 0.6, s * 0.3)), Color(0.8, 0.15, 0.12))
 			for k in 3:
 				c.draw_rect(Rect2(cx + Vector2(-s * 0.2 + k * s * 0.14, -s * 0.48), Vector2(s * 0.08, s * 0.14)), Color(0.85, 0.6, 0.3))
+		"snus":
+			c.draw_circle(cx, s * 0.38, Color(0.10, 0.22, 0.48))
+			c.draw_arc(cx, s * 0.38, 0.0, TAU, 24, Color(0.82, 0.85, 0.90), 2.5)
+			c.draw_circle(cx, s * 0.24, Color(0.78, 0.82, 0.88))
+			c.draw_circle(cx, s * 0.17, Color(0.10, 0.22, 0.48))
 		"snack":
 			c.draw_circle(cx, s * 0.36, Color(0.82, 0.58, 0.28))
 			c.draw_rect(Rect2(cx - Vector2(s * 0.34, s * 0.04), Vector2(s * 0.68, s * 0.1)), Color(0.75, 0.3, 0.3))

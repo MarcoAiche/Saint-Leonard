@@ -115,6 +115,12 @@ static func shop(game: Node, id: String) -> void:
 			var stackable: bool = str(it.get("kind", "")) != "weapon" and not (item in ["scope8", "binoculars", "flashlight", "knife"])
 			if not stackable:
 				row(body, label, "Kaufen", func():
+					if Net.is_client():
+						Net.economy_updated.connect(func(_m: String):
+							if is_instance_valid(body):
+								reopen.call(), CONNECT_ONE_SHOT)
+						Net.request_buy(id, item, 1)
+						return
 					var err := GameState.buy(item)
 					if err.is_empty():
 						game.on_bought(item, id)
@@ -161,6 +167,12 @@ static func shop(game: Node, id: String) -> void:
 					update_buy_ui.call())
 				buy_btn.pressed.connect(func():
 					Sfx.play_2d(body, Sfx.click(), -6.0)
+					if Net.is_client():
+						Net.economy_updated.connect(func(_m: String):
+							if is_instance_valid(body):
+								reopen.call(), CONNECT_ONE_SHOT)
+						Net.request_buy(id, item, int(qty[0]))
+						return
 					var bought_n := 0
 					for _i in qty[0]:
 						var err := GameState.buy(item)
@@ -225,6 +237,12 @@ static func shop(game: Node, id: String) -> void:
 			sell_btn.pressed.connect(func():
 				var sell_q: int = qty[0]
 				if inv_n > 0:
+					if Net.is_client():
+						Net.economy_updated.connect(func(_m: String):
+							if is_instance_valid(body):
+								reopen.call(), CONNECT_ONE_SHOT)
+						Net.request_sell(id, item_id, mini(sell_q, inv_n))
+						return
 					GameState.sell(item_id, unit_price, mini(sell_q, inv_n))
 				else:
 					GameState.add_money(unit_price)
@@ -243,7 +261,7 @@ static func shop(game: Node, id: String) -> void:
 				game.buy_house(i)
 				reopen.call(), not owned and GameState.can_pay(h.price))
 	if id == "gas":
-		text(body, "Tanken: mit dem Pickup an die Zapfsäule fahren und [F] drücken.", 14)
+		text(body, "Tanken & Reparieren: mit dem Fahrzeug an die Tankstelle fahren und [F] drücken.", 14)
 
 
 # ------------------------------------------------------------------ Werkstatt (entfernt)

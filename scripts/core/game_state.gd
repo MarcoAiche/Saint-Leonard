@@ -12,12 +12,13 @@ signal stats_changed
 signal about_to_save
 
 const SAVE_DIR := "user://saves"
-const SAVE_SCHEMA := 2
+const SAVE_SCHEMA := 3  # muss SaveManager.SAVE_SCHEMA entsprechen
 static var save_dir := SAVE_DIR
-const DAY_MINUTES := 24.0  # ein Spieltag dauert 24 echte Minuten
+const DAY_MINUTES := 40.0  # ein Spieltag dauert 40 echte Minuten (Q15)
 const MAG_SIZE := 5
 
 # ---------------------------------------------------------------- Spielerprofil
+var player_uid := ""
 var player_name := "Jäger"
 var player_pos := Vector3.INF
 var player_rot_y := 0.0
@@ -30,10 +31,13 @@ var health := 100.0
 var stamina := 100.0
 var bac := 0.0  # Promille / 1000 (0.05 = 0,5 Promille)
 var smoke_time := 0.0  # Sekunden ruhige Hand nach einer Zigarette
+var snus_time := 0.0  # Sekunden ruhige Hand nach Snus (ohne Husten)
+var snus_stacks := 0  # Anzahl Dosen innerhalb kurzer Zeit (>=3: leichter Schwindel)
 var cough_timer := 0.0
 var outfit := Outfit.DEFAULT.duplicate()  # Figur und Kleidung (siehe Outfit)
 var wardrobe: Array = []  # Kleidungsstücke, die man schon einmal angezogen hat (bleiben freigeschaltet)
 var truck := {model = "l200", paint = 0, upgrades = {}, fuel = 70.0, damage = 0.0, cargo = []}
+var vehicle_lock_mode := Ownership.LOCK_FRIENDS
 var owned_vehicles: Array = ["l200"]  # Gekaufte Fahrzeuge (IDs aus VehicleCatalog)
 var house := -1  # Bauplatz-Nummer des eigenen Hauses
 var furniture: Array = []  # [{id, pos:[x,y,z], rot}]
@@ -54,6 +58,7 @@ var placed: Array = []  # [{uid, type, pos:[x,y,z], rot, owner, data:{}}]
 var houses := {}  # Bauplatz (String) -> {owner, type}
 var police_heat := 0.0  # steigt bei Explosionen, Verfolgungen
 var vehicles_state := {}  # {truck:{pos,rot,...}, atv:{pos,rot}, trailer:{pos,rot,hitched}}
+var world_vehicles := {}  # owner_key -> {owner_uid, owner_name, vehicle_id, lock_mode, pos, rot, fuel, damage, paint, cargo, lights}
 var dead_animals: Array = []  # [{species, male, net_id, pos:[x,y,z], rot:[x,y,z]}]
 
 var slot := "einzelspieler"
@@ -68,6 +73,7 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	_rng.randomize()
+	player_uid = SaveManager.load_or_create_player_uid()
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 
 
@@ -91,6 +97,9 @@ func _process(delta: float) -> void:
 	# Körper
 	bac = maxf(0.0, bac - delta * 0.0004)  # ca. 1 Promille in 4 Minuten
 	smoke_time = maxf(0.0, smoke_time - delta)
+	snus_time = maxf(0.0, snus_time - delta)
+	if snus_time <= 0.0:
+		snus_stacks = 0
 	stamina = minf(100.0, stamina + delta * 4.0)
 	if smoke_time > 0.0:
 		cough_timer -= delta
@@ -202,6 +211,20 @@ func smoke() -> String:
 	return "Zigarette: ruhige Hand, aber Husten verscheucht Wild"
 
 
+func take_snus() -> String:
+	if not take("snus"):
+		return ""
+	snus_time = 120.0
+	snus_stacks += 1
+	stamina = minf(100.0, stamina + 30.0)
+	var msg := "Snus drin: 120 s ruhige Hand & +30 Ausdauer"
+	if snus_stacks >= 3:
+		bac = maxf(bac, 0.04)
+		msg = "Zu viel Snus! Leichter Schwindel..."
+	stats_changed.emit()
+	return msg
+
+
 func eat(id: String) -> String:
 	if not take(id):
 		return ""
@@ -275,16 +298,26 @@ func buy_vehicle(id: String) -> String:
 
 # ---------------------------------------------------------------- Speichern
 
+func effective_uid() -> String:
+	var d := get_node_or_null("/root/DebugTools")
+	if d != null and d.get("args") is Dictionary and (d.get("args") as Dictionary).has("name"):
+		return "test_" + player_name.to_lower()
+	return player_uid if not player_uid.is_empty() else player_name
+
+
 func profile_dict() -> Dictionary:
 	return {
-		player_name = player_name, money = money, inv = inv, inv_layout = inv_layout, loaded = loaded, mags = mags, health = health, bac = bac,
+		player_uid = effective_uid(), player_name = player_name,
+		player_pos = [player_pos.x, player_pos.y, player_pos.z] if player_pos.is_finite() else null,
+		player_rot_y = player_rot_y, vehicle_lock_mode = vehicle_lock_mode,
+		money = money, inv = inv, inv_layout = inv_layout, loaded = loaded, mags = mags, health = health, bac = bac,
 		outfit = _colors_out(outfit), truck = truck, owned_vehicles = owned_vehicles, house = house, furniture = furniture, house_chest = house_chest, wardrobe = wardrobe, photos = photos,
 		story = story, side_jobs = side_jobs, stats = stats, trophies = trophies, minimap_on = minimap_on,
 	}
 
 
 func world_dict() -> Dictionary:
-	return {time = time, day = day, weather = weather, wetness = wetness, placed = placed, houses = houses}
+	return {time = time, day = day, weather = weather, wetness = wetness, placed = placed, houses = houses, world_vehicles = world_vehicles}
 
 
 func apply_profile(d: Dictionary) -> void:
@@ -293,6 +326,17 @@ func apply_profile(d: Dictionary) -> void:
 			var merged := outfit.duplicate(true)
 			merged.merge(_colors_in(d.outfit), true)
 			outfit = merged
+		elif k == "player_pos":
+			player_pos = _v3_from_arr(d[k])
+		elif k == "player_rot_y":
+			player_rot_y = float(d[k])
+		elif k == "player_uid":
+			var u := str(d[k]).strip_edges()
+			if player_uid.is_empty() and not u.is_empty():
+				player_uid = u
+		elif k == "vehicle_lock_mode":
+			var lm := str(d[k])
+			vehicle_lock_mode = lm if Ownership.is_valid_lock(lm) else Ownership.LOCK_FRIENDS
 		elif k in self:
 			set(k, d[k])
 	# JSON liefert Zahlen als float
@@ -320,7 +364,9 @@ func apply_profile(d: Dictionary) -> void:
 
 func apply_world(d: Dictionary) -> void:
 	for k in d:
-		if k in self:
+		if k == "world_vehicles":
+			world_vehicles = d[k] if typeof(d[k]) == TYPE_DICTIONARY else {}
+		elif k in self:
 			set(k, d[k])
 	day = int(day)
 	for e in placed:
@@ -339,30 +385,11 @@ func _slot_dir(s := slot) -> String:
 
 
 static func _write_json_atomic(path: String, data: Dictionary) -> bool:
-	var dir := path.get_base_dir()
-	DirAccess.make_dir_recursive_absolute(dir)
-	var tmp := path + ".tmp"
-	var f := FileAccess.open(tmp, FileAccess.WRITE)
-	if f == null:
-		return false
-	f.store_string(JSON.stringify(data))
-	f.flush()
-	f.close()
-	var err := DirAccess.rename_absolute(tmp, path)
-	if err != OK:
-		DirAccess.remove_absolute(tmp)
-		return false
-	return true
+	return SaveManager.write_json_atomic(path, data)
 
 
 static func _read_json_safe(path: String) -> Dictionary:
-	if not FileAccess.file_exists(path):
-		return {}
-	var txt := FileAccess.get_file_as_string(path)
-	if txt.is_empty():
-		return {}
-	var parsed = JSON.parse_string(txt)
-	return parsed if typeof(parsed) == TYPE_DICTIONARY else {}
+	return SaveManager.read_json_safe(path)
 
 
 static func _v3_from_arr(v) -> Vector3:
@@ -384,18 +411,22 @@ func save_game(force := false) -> void:
 		return
 	about_to_save.emit()
 	DirAccess.make_dir_recursive_absolute(_slot_dir())
+	SaveManager.backup_existing_slot(_slot_dir())
 	var meta := {
 		title = slot_title, player = player_name, day = day, money = money,
 		chapter = story.get("chapter", 1), saved = Time.get_datetime_string_from_system(false, true), playtime = playtime,
 	}
 	var p_data := {
+		save_version = SAVE_SCHEMA,
 		schema = SAVE_SCHEMA,
+		player_uid = player_uid,
 		player_pos = [player_pos.x, player_pos.y, player_pos.z] if player_pos.is_finite() else null,
 		player_rot_y = player_rot_y,
 		profile = profile_dict(),
 		meta = meta,
 	}
 	var w_data := {
+		save_version = SAVE_SCHEMA,
 		schema = SAVE_SCHEMA,
 		world = world_dict(),
 		vehicles = vehicles_state,
@@ -404,11 +435,11 @@ func save_game(force := false) -> void:
 		meta = meta,
 	}
 	if Net.is_server():
-		w_data.profiles = Net.profiles
+		SaveManager.save_server_profiles(_slot_dir(), Net.profiles)
 	_write_json_atomic(_slot_dir().path_join("player_save.json"), p_data)
 	_write_json_atomic(_slot_dir().path_join("world_save.json"), w_data)
 	# Meta-Index für bestehende Spielstand-Liste
-	_write_json_atomic("%s/%s.json" % [save_dir, slot], {schema = SAVE_SCHEMA, meta = meta})
+	_write_json_atomic("%s/%s.json" % [save_dir, slot], {save_version = SAVE_SCHEMA, schema = SAVE_SCHEMA, meta = meta})
 
 
 func load_game() -> bool:
@@ -418,12 +449,18 @@ func load_game() -> bool:
 	var w_save := _read_json_safe(_slot_dir().path_join("world_save.json"))
 	if not p_save.is_empty() or not w_save.is_empty():
 		if not p_save.is_empty():
+			p_save = SaveManager.migrate_player(p_save)
 			var prof = p_save.get("profile", {})
 			if typeof(prof) == TYPE_DICTIONARY:
 				apply_profile(prof)
+			var saved_uid := str(p_save.get("player_uid", "")).strip_edges()
+			if player_uid.is_empty() and not saved_uid.is_empty():
+				player_uid = saved_uid
 			player_pos = _v3_from_arr(p_save.get("player_pos", null))
 			player_rot_y = float(p_save.get("player_rot_y", 0.0))
+		var legacy_profiles := {}
 		if not w_save.is_empty():
+			w_save = SaveManager.migrate_world(w_save)
 			var wr = w_save.get("world", {})
 			if typeof(wr) == TYPE_DICTIONARY:
 				apply_world(wr)
@@ -433,7 +470,10 @@ func load_game() -> bool:
 			dead_animals = da if typeof(da) == TYPE_ARRAY else []
 			police_heat = float(w_save.get("police_heat", 0.0))
 			if w_save.has("profiles") and typeof(w_save.profiles) == TYPE_DICTIONARY:
-				Net.profiles = w_save.profiles
+				legacy_profiles = w_save.profiles
+		var merged_profiles := SaveManager.load_server_profiles(_slot_dir(), legacy_profiles)
+		if not merged_profiles.is_empty():
+			Net.profiles = merged_profiles
 		var pm = p_save.get("meta", {})
 		var wm = w_save.get("meta", {})
 		var m: Dictionary = pm if (typeof(pm) == TYPE_DICTIONARY and not pm.is_empty()) else (wm if typeof(wm) == TYPE_DICTIONARY else {})
@@ -445,16 +485,22 @@ func load_game() -> bool:
 	var d := _read_json_safe(p)
 	if d.is_empty():
 		return false
-	if d.has("profile") and typeof(d.profile) == TYPE_DICTIONARY:
-		apply_profile(d.profile)
-	if d.has("world") and typeof(d.world) == TYPE_DICTIONARY:
-		apply_world(d.world)
+	var d_player := SaveManager.migrate_player(d)
+	var d_world := SaveManager.migrate_world(d)
+	if d_player.has("profile") and typeof(d_player.profile) == TYPE_DICTIONARY:
+		apply_profile(d_player.profile)
+	if d_world.has("world") and typeof(d_world.world) == TYPE_DICTIONARY:
+		apply_world(d_world.world)
 	var m_leg = d.get("meta", {})
 	if typeof(m_leg) == TYPE_DICTIONARY:
 		slot_title = str(m_leg.get("title", slot))
 		playtime = float(m_leg.get("playtime", 0.0))
-	if d.has("profiles") and typeof(d.profiles) == TYPE_DICTIONARY:
-		Net.profiles = d.profiles
+	var leg_profiles := {}
+	if d_world.has("profiles") and typeof(d_world.profiles) == TYPE_DICTIONARY:
+		leg_profiles = d_world.profiles
+	var loaded_profiles := SaveManager.load_server_profiles(_slot_dir(), leg_profiles)
+	if not loaded_profiles.is_empty():
+		Net.profiles = loaded_profiles
 	return true
 
 
@@ -486,14 +532,7 @@ static func list_saves() -> Array:
 
 
 static func _remove_dir_recursive(path: String) -> void:
-	var d := DirAccess.open(path)
-	if d == null:
-		return
-	for sub in d.get_directories():
-		_remove_dir_recursive(path.path_join(sub))
-	for f in d.get_files():
-		DirAccess.remove_absolute(path.path_join(f))
-	DirAccess.remove_absolute(path)
+	SaveManager.remove_dir_recursive(path)
 
 
 static func delete_save(s: String) -> void:
@@ -515,6 +554,7 @@ func reset_new_game() -> void:
 	player_pos = Vector3.INF
 	player_rot_y = 0.0
 	vehicles_state = {}
+	world_vehicles = {}
 	dead_animals = []
 	money = 600
 	inv = {"pistol": 1, "assault_rifle": 1, "bolt_action": 1, "ammo": 25, "ammo_pistol": 36, "ammo_ak": 60, "knife": 1, "flashlight": 1, "beer": 3, "cigarettes": 10, "snack": 2}
@@ -523,7 +563,11 @@ func reset_new_game() -> void:
 	health = 100.0
 	stamina = 100.0
 	bac = 0.0
+	smoke_time = 0.0
+	snus_time = 0.0
+	snus_stacks = 0
 	truck = {model = "l200", paint = 0, upgrades = {}, fuel = 70.0, damage = 0.0, cargo = [], trailer = false}
+	vehicle_lock_mode = Ownership.LOCK_FRIENDS
 	owned_vehicles = ["l200"]
 	house = -1
 	furniture = []

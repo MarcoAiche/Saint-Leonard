@@ -39,8 +39,9 @@ const ITEMS := {
 	"moonshine": {name = "Schwarzgebrannter", kind = "drink", price = 0, shops = [], alcohol = 0.16, illegal = true, sell = {pub = 50, gas = 32, fire = 45}},
 	"moonshine_keg": {name = "10-l-Moonshine-Bottich", kind = "cargo", price = 0, shops = [], illegal = true, sell = {pub = 420, gas = 280, fire = 380}},
 	"cigarettes": {name = "Zigaretten (Packung)", kind = "smoke", price = 7, shops = ["super", "gas"], gives = 20},
+	"snus": {name = "Snus (Dose)", kind = "snus", price = 6, shops = ["super", "gas"], gives = 15},
 	"snack": {name = "Wurstsemmel", kind = "food", price = 4, shops = ["super", "gas", "pub", "fire"], heal = 15, stamina = 30},
-	"meat_cooked": {name = "Gegrilltes Wildfleisch", kind = "food", price = 0, shops = [], heal = 40, stamina = 60, sell = {pub = 25}},
+	"meat_cooked": {name = "Gegrilltes Wildfleisch", kind = "food", price = 0, shops = [], heal = 40, stamina = 60, sell = {butcher = 65}},
 	# Schnaps brennen
 	"sugar": {name = "Zucker", kind = "ingredient", price = 3, shops = ["super"]},
 	"yeast": {name = "Hefe", kind = "ingredient", price = 2, shops = ["super"]},
@@ -51,6 +52,7 @@ const ITEMS := {
 	"empty_keg": {name = "Leerer 10-l-Bottich", kind = "tool", price = 45, shops = ["bauhaus"]},
 	"empty_bottle": {name = "Leere Flasche", kind = "tool", price = 2, shops = ["super", "bauhaus"]},
 	"jerrycan": {name = "Reservekanister (20 l)", kind = "tool", price = 45, shops = ["gas"]},
+	"repair_kit": {name = "Werkzeugkoffer (Reparatur)", kind = "tool", price = 95, shops = ["gas", "bauhaus"]},
 	# Bauhaus: zum Aufstellen
 	"still": {name = "Brennkessel-Bausatz", kind = "placeable", price = 450, shops = []},
 	"still_pot": {name = "Kupferkessel (Teil 1)", kind = "placeable", price = 280, shops = ["bauhaus"]},

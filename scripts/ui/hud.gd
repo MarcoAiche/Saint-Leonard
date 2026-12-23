@@ -85,6 +85,8 @@ var _weapon_icon: _HudIcon
 var _weapon_name: Label
 var _bac_pill: PanelContainer
 var _bac_label: Label
+var _buff_pill: PanelContainer
+var _buff_label: Label
 var _ammo: Label
 var _progress: ProgressBar
 var _dialog: PanelContainer
@@ -255,6 +257,15 @@ func _ready() -> void:
 	_bac_label.add_theme_font_size_override("font_size", 15)
 	_bac_label.add_theme_color_override("font_color", HUD_GOLD)
 	_bac_pill.add_child(_bac_label)
+	_buff_pill = PanelContainer.new()
+	_buff_pill.visible = false
+	_buff_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_buff_pill.add_theme_stylebox_override("panel", _hud_style(Color(0.10, 0.19, 0.28, 0.90), Color(0.45, 0.78, 0.95), 1, 14, 12, 4, 4))
+	r2.add_child(_buff_pill)
+	_buff_label = Label.new()
+	_buff_label.add_theme_font_size_override("font_size", 15)
+	_buff_label.add_theme_color_override("font_color", Color(0.68, 0.88, 1.0))
+	_buff_pill.add_child(_buff_label)
 	_anchor(_status, Control.PRESET_BOTTOM_LEFT, 26)
 
 	# Minimap und Hilfe oben rechts
@@ -1234,6 +1245,15 @@ func update_status() -> void:
 	if _bac_pill.visible:
 		_bac_label.text = "%.1f ‰" % pm
 		_bac_label.add_theme_color_override("font_color", HUD_RED if pm >= 0.5 else HUD_GOLD)
+	var buff_parts: Array[String] = []
+	if GameState.snus_time > 0.0:
+		buff_parts.append("Snus %ds" % ceili(GameState.snus_time))
+	if GameState.smoke_time > 0.0:
+		buff_parts.append("Kippe %ds" % ceili(GameState.smoke_time))
+	_buff_pill.visible = not buff_parts.is_empty()
+	if _buff_pill.visible:
+		_buff_label.text = " · ".join(buff_parts)
+		_buff_label.add_theme_color_override("font_color", Color(0.68, 0.88, 1.0) if GameState.snus_time > 0.0 else HUD_GOLD)
 
 
 # ------------------------------------------------------------------ Dialoge
