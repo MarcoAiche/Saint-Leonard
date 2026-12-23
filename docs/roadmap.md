@@ -63,7 +63,7 @@
 - [x] Implement **Q14 death & pass-out penalties** (death: drops carried items, loses 10% cash via `Economy.death_cash_loss`, respawns at house/village; pass-out: ~2.5 real min, 25 s in debug).
 - [x] Add friendly-fire toggle on server (`server.cfg` `friendly_fire = true` / `--no-ff`, layer-32 bullet-only player hitbox → ragdoll knockdown).
 - [x] Add unit tests in `tools/run_unit_tests.gd`: SaveManager, `world_vehicles` migration, `DAY_MINUTES`/`SAVE_SCHEMA`, `Ownership`, and `Economy` validation rules.
-- [ ] Run and pass `--selftest` and `--mptest` (57 checks). Bump `Net.VERSION` for RPC changes.
+- [x] Run and pass `--selftest` and `--mptest` (57 checks). Bump `Net.VERSION` for RPC changes. (`Net.VERSION = "0.9"`, verified green.)
 
 **Done when**
 - [ ] Player A parks a pickup on a hill, logs out; Player B logs in and sees the pickup in the exact same spot (and cannot steal it if locked).
@@ -104,7 +104,7 @@
 
 **Stop adding features.** Set up the dedicated headless server on Simon's old laptop and play with 3–4 friends over **Tailscale** (`100.x.x.x`, UDP `24680`).
 
-- [ ] Document/verify firewall rule for UDP `24680` and Tailscale IP connection.
+- [x] Document/verify firewall rule for UDP `24680` and Tailscale IP connection. (See `docs/SERVER_HOSTING.md`, Tailscale IP `100.71.68.88`.)
 - [ ] Run a multi-evening session: hunt → load carcass → sell at Butcher → refuel/repair at gas station → park trucks & log off/on → restart server.
 - [ ] Capture **`F3` FPS / profiler numbers** on each player's laptop and the server laptop.
 - [ ] Write findings in `docs/playtests/01.md`. Fix the top 3 bugs/desyncs before Phase D.
