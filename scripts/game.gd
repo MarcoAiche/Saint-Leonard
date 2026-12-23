@@ -745,7 +745,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.toast("Mikrofon stumm" if Voice.muted else "Mikrofon an")
 	elif event.is_action_pressed("lights"):
 		if seat == "driver":
-			car.set_lights(not car.lights_on)
+			var lt := seat_truck if seat_truck != null else car
+			if lt != null:
+				lt.set_lights(not lt.lights_on)
 		elif seat == "":
 			player.hand.toggle_flashlight()
 	elif OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
@@ -756,8 +758,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	elif seat == "driver":
 		_vehicle_input(event)
-		if event.is_action_pressed("slot_1") or event.is_action_pressed("slot_2") or event.is_action_pressed("slot_3") or event.is_action_pressed("slot_4") or event.is_action_pressed("slot_5") or event.is_action_pressed("slot_6") or event.is_action_pressed("slot_7") or event.is_action_pressed("slot_9") or event.is_action_pressed("reload"):
-			_foot_input(event)
 	elif seat != "":
 		_foot_input(event)
 	elif seat == "":
@@ -1351,6 +1351,7 @@ func enter_vehicle(t: Vehicle, s: String) -> void:
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	player.collision_layer = 0
 	player.hand.select("none")
+	player.hand.set_flashlight(false, false)
 	player.hand.aiming = false
 	if driving:
 		t.driving = true
@@ -1374,6 +1375,7 @@ func exit_vehicle() -> void:
 		return
 	if driving:
 		t.driving = false
+		t.set_lights(false)
 		if t is ATV:
 			(t as ATV).set_rider(false)
 	var side := -1.0 if seat == "passenger" else 1.0
@@ -2574,7 +2576,7 @@ func _on_shot(from: Vector3, dir: Vector3) -> void:
 	var impact_pt: Vector3 = hit.position if hit else from + dir * 200.0
 	var r_noise: float = player.hand.current_noise_radius()
 	Animal.notify_gunshot(get_tree(), from, impact_pt, r_noise, r_noise, player)
-	_spawn_tracer(from + dir * 0.8 - Vector3(0, 0.08, 0), impact_pt, Color(1.0, 0.878, 0.333))
+	_spawn_tracer(player.hand.muzzle_world_pos(from, dir, seat_truck), impact_pt, Color(1.0, 0.878, 0.333))
 	# Schüsse im Ort rufen die Polizei
 	if landmarks.near_village(Vector2(from.x, from.z)) and randf() < 0.5:
 		police.dispatch(from, "Schüsse im Ortsgebiet")
@@ -2984,7 +2986,7 @@ func _process(delta: float) -> void:
 		_process_butcher_dropzones(_dropzone_t)
 		_dropzone_t = 0.0
 	_tick_permanent_stills(delta)
-	if seat != "" and player != null and player.hand != null:
+	if seat != "" and seat != "driver" and player != null and player.hand != null:
 		player.hand.process_hand(delta, not hud.menus_open() and not hud.map_open() and player.passed_out <= 0.0, false, false)
 	if carrying_friend_id > 0:
 		var rp_carry: RemotePlayer = remote_players.get(carrying_friend_id)

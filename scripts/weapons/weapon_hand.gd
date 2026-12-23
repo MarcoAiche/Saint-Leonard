@@ -327,6 +327,10 @@ func _load_glb(path: String, scl: Vector3, rot: Vector3, pos: Vector3) -> Node3D
 
 # ------------------------------------------------------------------ Steuerung
 
+func _sound_anchor() -> Node3D:
+	return self if is_inside_tree() else player
+
+
 ## Gibt eine Meldung zurück, wenn der Wechsel nicht geht
 func select(s: String) -> String:
 	if is_weapon(s) and not GameState.has(s):
@@ -347,17 +351,37 @@ func select(s: String) -> String:
 	_reload = 0.0
 	_swap = 1.0
 	_update_visual()
-	Sfx.play_3d(player, Sfx.click(), -12.0, 0.8)
+	Sfx.play_3d(_sound_anchor(), Sfx.click(), -12.0, 0.8)
 	return ""
 
 
-func toggle_flashlight() -> void:
-	if not GameState.has("flashlight"):
+func set_flashlight(on: bool, play_click := true) -> void:
+	if on and not GameState.has("flashlight"):
 		return
-	flashlight_on = not flashlight_on
-	_light.visible = flashlight_on
+	if flashlight_on == on:
+		return
+	flashlight_on = on
+	if _light:
+		_light.visible = flashlight_on
 	_update_visual()
-	Sfx.play_3d(player, Sfx.click(), -10.0)
+	if play_click:
+		Sfx.play_3d(_sound_anchor(), Sfx.click(), -10.0)
+
+
+func toggle_flashlight() -> void:
+	set_flashlight(not flashlight_on)
+
+
+func muzzle_world_pos(fallback_from: Vector3, dir: Vector3, seat_truck: Node3D = null) -> Vector3:
+	if is_weapon(slot) and _weapon_nodes.has(slot):
+		var wn: Node3D = _weapon_nodes[slot]
+		if wn.visible and wn.is_inside_tree():
+			return wn.to_global(Vector3(0.0, 0.03, -0.75))
+	if seat_truck != null and is_instance_valid(seat_truck) and rig != null:
+		return seat_truck.to_global(rig.seat_offset) + dir * 0.75
+	if player != null and is_instance_valid(player) and player.is_inside_tree():
+		return player.global_position + Vector3(0.0, 1.45, 0.0) + dir * 0.65
+	return fallback_from + dir * 0.8 - Vector3(0, 0.08, 0)
 
 
 func _update_visual() -> void:
@@ -387,12 +411,12 @@ func try_reload() -> void:
 		return
 	var aid := ammo_id_for(slot)
 	if not GameState.has(aid):
-		Sfx.play_3d(player, Sfx.click(), -2.0, 0.6)
+		Sfx.play_3d(_sound_anchor(), Sfx.click(), -2.0, 0.6)
 		_toast_no_ammo(aid)
 		return
 	_reload = float(WEAPONS[slot].reload)
 	aiming = false
-	Sfx.play_3d(player, Sfx.reload_sound(), -4.0)
+	Sfx.play_3d(_sound_anchor(), Sfx.reload_sound(), -4.0)
 	get_tree().create_timer(1.0).timeout.connect(_rack_sound)
 
 
@@ -580,7 +604,7 @@ func _fire() -> void:
 	var aid := ammo_id_for(slot)
 	if GameState.loaded <= 0:
 		_cool = 0.4
-		Sfx.play_3d(player, Sfx.click(), -2.0, 0.6)
+		Sfx.play_3d(_sound_anchor(), Sfx.click(), -2.0, 0.6)
 		if GameState.has(aid):
 			try_reload()
 		else:
@@ -599,16 +623,18 @@ func _fire() -> void:
 	rig.add_recoil(float(w.recoil) * (1.2 if aiming else 0.9))
 	rig.shake(0.35 if slot == "assault_rifle" else 0.6)
 	var pitch := 1.15 if slot == "pistol" else (1.05 if slot == "assault_rifle" else (0.92 if slot == "sniper" else randf_range(0.95, 1.05)))
-	Sfx.play_3d_distance(player, Sfx.gunshot_weapon(slot), Sfx.gunshot_distant(), 4.0, pitch)
-	GameState.make_noise(player.global_position, 900.0, "shot")
+	var anchor := _sound_anchor()
+	Sfx.play_3d_distance(anchor, Sfx.gunshot_weapon(slot), Sfx.gunshot_distant(), 4.0, pitch)
+	GameState.make_noise(anchor.global_position, 900.0, "shot")
 	fired.emit(ray[0], dir)
 	if bool(w.bolt):
 		get_tree().create_timer(0.45).timeout.connect(_rack_sound)
 
 
 func _rack_sound() -> void:
-	if is_instance_valid(player):
-		Sfx.play_3d(player, Sfx.reload_sound(), -10.0, 1.3)
+	var anchor := _sound_anchor()
+	if is_instance_valid(anchor) and anchor.is_inside_tree():
+		Sfx.play_3d(anchor, Sfx.reload_sound(), -10.0, 1.3)
 
 
 func _make_muzzle_star() -> Node3D:
