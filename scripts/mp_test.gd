@@ -201,7 +201,10 @@ func run() -> void:
 
 	# 6. Effekte und Stimme
 	await at(35.0)
-	game.player.hand.select("sniper")
+	if not GameState.has("bolt_action"):
+		GameState.give("bolt_action", 1)
+	GameState.mags["bolt_action"] = maxi(int(GameState.mags.get("bolt_action", 0)), 5)
+	game.player.hand.select("bolt_action")
 	print("MPTEST %s: schieße (Magazin %d)" % [role, GameState.loaded])
 	game.player.hand._cool = 0.0
 	game.player.hand._fire()
