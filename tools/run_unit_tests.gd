@@ -28,6 +28,7 @@ func _init() -> void:
 	_test_repair_logic()
 	_test_distant_audio()
 	_test_audio_assets_exist()
+	_test_bed_layout_scene()
 	_test_game_state_constants()
 	print("UNIT TESTS FERTIG: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -358,6 +359,21 @@ func _test_distant_audio() -> void:
 	_assert_true(not bool(da.call("is_audible", 850.0, 800.0)), "is_audible shot false at 850m")
 	_assert_true(bool(da.call("is_audible", 950.0, 1000.0)), "is_audible boom true at 950m")
 	_assert_true(not bool(da.call("is_audible", 1050.0, 1000.0)), "is_audible boom false at 1050m")
+
+
+func _test_bed_layout_scene() -> void:
+	var bl_script: GDScript = ResourceLoader.load("res://scripts/vehicles/bed_layout.gd", "", ResourceLoader.CACHE_MODE_IGNORE) as GDScript
+	_assert_true(bl_script != null, "bed_layout.gd loads standalone as GDScript")
+	var packed: PackedScene = ResourceLoader.load("res://scenes/vehicles/l200_bed_layout.tscn") as PackedScene
+	_assert_true(packed != null, "l200_bed_layout.tscn loads as PackedScene")
+	if packed != null:
+		var inst: Node = packed.instantiate()
+		_assert_true(inst is Node3D, "l200_bed_layout instantiates as Node3D")
+		var slots_node: Node = inst.get_node_or_null("CargoSlots")
+		_assert_true(slots_node != null and slots_node.get_child_count() >= 4, "l200_bed_layout has CargoSlots with >= 4 slots")
+		_assert_true(inst.get_node_or_null("Tarp") != null, "l200_bed_layout has Tarp node")
+		_assert_true(inst.get_node_or_null("Straps") != null, "l200_bed_layout has Straps node")
+		inst.free()
 
 
 func _test_audio_assets_exist() -> void:

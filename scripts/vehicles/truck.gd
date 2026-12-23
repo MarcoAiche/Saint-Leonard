@@ -75,6 +75,10 @@ func get_seats() -> Dictionary:
 
 
 func get_cargo_slots() -> Array:
+	if _bed_layout != null and is_instance_valid(_bed_layout):
+		var custom := _bed_layout.get_slot_positions()
+		if not custom.is_empty():
+			return custom
 	return get_spec().get("cargo_slots", BED_SLOTS)
 
 
@@ -174,10 +178,15 @@ func rebuild() -> void:
 	var front_z := float(spec.get("length", 5.0)) * 0.46 + float(spec.get("body_z", 0.0))
 	var light_x := float(spec.get("width", 1.85)) * 0.36
 	_add_headlights(front_z, 0.40, light_x)
+	_load_bed_layout()
 	if _strap_node != null:
 		_strap_node.position.y = _body.position.y
-		if not has_open_bed():
+		if not has_open_bed() or (_bed_layout != null and _bed_layout.get_straps_node() != null):
 			_strap_node.visible = false
+	if _tarp_node != null:
+		_tarp_node.position.y = _body.position.y
+		if not has_open_bed() or (_bed_layout != null and _bed_layout.get_tarp_node() != null):
+			_tarp_node.visible = false
 	set_lights(lights_on)
 	grip_mult = 1.0
 	offroad_mult = float(spec.get("offroad_base", 1.0))
@@ -372,38 +381,84 @@ var _strap_node: Node3D
 ## Pickup-Plane (Abdeckung der Ladefläche für Schmuggel)
 var tarp_on := false
 var _tarp_node: Node3D
+var _bed_layout: BedLayout = null
 
 
-func set_tarp(on: bool) -> void:
-	tarp_on = on
-	if _tarp_node == null:
-		_tarp_node = Node3D.new()
-		add_child(_tarp_node)
-		# Bündig auf Bordwänden (x ±0.83, y 0.725) und Heckklappe (z -2.76, y 0.54)
-		_box(_tarp_node, Vector3(1.68, 0.05, 2.22), Vector3(0, 0.75, -1.67), Color(0.22, 0.28, 0.19), true)
-		_box(_tarp_node, Vector3(1.70, 0.12, 0.06), Vector3(0, 0.70, -0.57), Color(0.18, 0.23, 0.16), false)
-		_box(_tarp_node, Vector3(1.70, 0.22, 0.06), Vector3(0, 0.65, -2.77), Color(0.18, 0.23, 0.16), false)
-	_tarp_node.position.y = _body.position.y
-	_tarp_node.visible = on
+func _load_bed_layout() -> void:
+	if _bed_layout != null and is_instance_valid(_bed_layout):
+		remove_child(_bed_layout)
+		_bed_layout.queue_free()
+	_bed_layout = null
+	var path := "res://scenes/vehicles/%s_bed_layout.tscn" % vehicle_id
+	if not ResourceLoader.exists(path):
+		return
+	var packed := ResourceLoader.load(path) as PackedScene
+	if packed == null:
+		return
+	var inst := packed.instantiate() as BedLayout
+	if inst == null:
+		return
+	_bed_layout = inst
+	_bed_layout.position.y = _body.position.y if _body else 0.0
+	add_child(_bed_layout)
+	var tn := _bed_layout.get_tarp_node()
+	if tn != null:
+		tn.visible = tarp_on
+		if _tarp_node != null:
+			_tarp_node.visible = false
+	var sn := _bed_layout.get_straps_node()
+	if sn != null:
+		sn.visible = strapped
+		if _strap_node != null:
+			_strap_node.visible = false
 
 
-func set_strapped(on: bool) -> void:
-	strapped = on
-	if _strap_node == null:
-		_strap_node = Node3D.new()
-		add_child(_strap_node)
-		for z in [-1.25, -2.0]:
-			_box(_strap_node, Vector3(1.60, 0.03, 0.08), Vector3(0, 0.84, z), Color(0.98, 0.78, 0.1), false)
-	_strap_node.position.y = _body.position.y
-	_strap_node.visible = on
+func _sync_cargo_lock() -> void:
+	var lock_on := strapped or tarp_on
 	for i in cargo.size():
 		var n := cargo[i]
 		if not is_instance_valid(n):
 			continue
-		if on:
+		if lock_on:
 			_lock_cargo_strapped(n, i)
 		else:
 			_release_cargo_free(n)
+
+
+func set_tarp(on: bool) -> void:
+	tarp_on = on
+	if _bed_layout != null and is_instance_valid(_bed_layout) and _bed_layout.get_tarp_node() != null:
+		_bed_layout.get_tarp_node().visible = on
+		if _tarp_node != null:
+			_tarp_node.visible = false
+	else:
+		if _tarp_node == null:
+			_tarp_node = Node3D.new()
+			add_child(_tarp_node)
+			# Bündig auf Bordwänden (x ±0.83, y 0.725) und Heckklappe (z -2.76, y 0.54)
+			_box(_tarp_node, Vector3(1.68, 0.05, 2.22), Vector3(0, 0.75, -1.67), Color(0.22, 0.28, 0.19), true)
+			_box(_tarp_node, Vector3(1.70, 0.12, 0.06), Vector3(0, 0.70, -0.57), Color(0.18, 0.23, 0.16), false)
+			_box(_tarp_node, Vector3(1.70, 0.22, 0.06), Vector3(0, 0.65, -2.77), Color(0.18, 0.23, 0.16), false)
+		_tarp_node.position.y = _body.position.y
+		_tarp_node.visible = on
+	_sync_cargo_lock()
+
+
+func set_strapped(on: bool) -> void:
+	strapped = on
+	if _bed_layout != null and is_instance_valid(_bed_layout) and _bed_layout.get_straps_node() != null:
+		_bed_layout.get_straps_node().visible = on
+		if _strap_node != null:
+			_strap_node.visible = false
+	else:
+		if _strap_node == null:
+			_strap_node = Node3D.new()
+			add_child(_strap_node)
+			for z in [-1.25, -2.0]:
+				_box(_strap_node, Vector3(1.60, 0.03, 0.08), Vector3(0, 0.84, z), Color(0.98, 0.78, 0.1), false)
+		_strap_node.position.y = _body.position.y
+		_strap_node.visible = on
+	_sync_cargo_lock()
 
 
 func _cargo_slot_transform(n: Node3D, slot_idx: int) -> Transform3D:
@@ -466,7 +521,7 @@ func load_cargo(n: Node3D) -> bool:
 		n.scale = Vector3.ONE
 	var idx := cargo.size()
 	cargo.append(n)
-	if strapped:
+	if strapped or tarp_on:
 		_lock_cargo_strapped(n, idx)
 	else:
 		var host := get_parent() if get_parent() != null else self
@@ -502,7 +557,7 @@ func _check_cargo() -> void:
 		if not is_instance_valid(n) or n.is_queued_for_deletion():
 			cargo.erase(n)
 			continue
-		if strapped:
+		if strapped or tarp_on:
 			continue
 		var lp := to_local(n.global_position)
 		if absf(lp.x) > 1.25 or lp.z < -3.25 or lp.z > -0.15 or lp.y < -0.5 or lp.y > 2.5:
