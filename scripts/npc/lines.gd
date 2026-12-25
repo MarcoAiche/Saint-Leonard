@@ -22,6 +22,49 @@ const LINES := {
 }
 
 
+const REACTIONS := {
+	"shot": [
+		"Heast, wer schiaßt denn do?!",
+		"Deckung! Bist narrisch?!",
+		"Jesses Maria, a Schuss!",
+		"Pass auf mit der Büchsn!",
+	],
+	"horn": [
+		"I hör di eh, brauchst ned hupen!",
+		"Heast, des is ka Autobahn!",
+		"Ruhig Blut, i steh eh ned auf da Straßn!",
+	],
+	"burp": [
+		"Mahlzeit! War wohl a guats Bier.",
+		"Na servas, gsundheit!",
+		"Feine Manieren hast du...",
+	],
+	"rain": [
+		"Sauwetter heit, da wirst waschlnass.",
+		"Bei dem Regen bleibst am besten im Gasthaus.",
+		"Puh, des schüttet wieder ordentlich.",
+	],
+	"night": [
+		"Spät unterwegs heit, pass auf im Wald.",
+		"Dunkel is wordn — hast a Taschenlampn?",
+		"Nachts san de Viecher besonders scheu.",
+	],
+}
+
+
 static func pick(npc_name: String, rng: RandomNumberGenerator) -> String:
 	var list: Array = LINES.get(npc_name, LINES[""])
 	return list[rng.randi() % list.size()]
+
+
+static func pick_reaction(kind: String, rng: RandomNumberGenerator) -> String:
+	var list: Array = REACTIONS.get(kind, LINES[""])
+	return str(list[rng.randi() % list.size()])
+
+
+static func pick_ambient(npc_name: String, weather: String, is_night: bool, rng: RandomNumberGenerator) -> String:
+	if weather == "rain" and rng.randf() < 0.25:
+		return pick_reaction("rain", rng)
+	if is_night and rng.randf() < 0.25:
+		return pick_reaction("night", rng)
+	return pick(npc_name, rng)

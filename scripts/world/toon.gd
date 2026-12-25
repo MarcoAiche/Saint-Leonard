@@ -5,10 +5,13 @@ extends RefCounted
 ## Farbe kommt aus den Vertexfarben, optional mit dunkler Umrisslinie.
 
 static var _cache := {}
+static var _last_wetness: float = -1.0
 
 const TERRAIN_SHADER := """
 shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_schlick_ggx;
+
+uniform float wetness : hint_range(0.0, 1.0) = 0.0;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
@@ -61,9 +64,26 @@ void fragment() {
 	col = mix(col, dirt_col, dirt_w * 0.75);
 	col = mix(col, rock_col, clamp(rock_w + high_rock, 0.0, 0.92));
 
+	// Regen-Nässe: dunklere Böden, Pfützen & rauer/glatter Kontrast (mobile-tauglich)
+	float flat_mask = smoothstep(0.22, 0.03, slope);
+	float puddle = smoothstep(0.42, 0.72, n_macro * 0.65 + n_mid * 0.35) * flat_mask * wetness;
+	float wet_film = clamp(wetness * (0.45 + 0.55 * flat_mask), 0.0, 1.0);
+	col *= mix(1.0, 0.78, clamp(wet_film * 0.65 + puddle * 0.35, 0.0, 1.0));
+
+	// Leichtes prozedurales Hang-/Fels-Mikrorelief ohne Textur-Lookup
+	float rock_detail_w = clamp(rock_w + high_rock + dirt_w * 0.45, 0.0, 1.0) * (1.0 - puddle * 0.7);
+	if (rock_detail_w > 0.02) {
+		float h0 = value_noise(v_world_pos.xz * 1.4);
+		float hx = value_noise((v_world_pos.xz + vec2(0.35, 0.0)) * 1.4);
+		float hz = value_noise((v_world_pos.xz + vec2(0.0, 0.35)) * 1.4);
+		vec3 wn = normalize(v_world_normal + vec3((h0 - hx), 0.0, (h0 - hz)) * (0.55 * rock_detail_w));
+		NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
+	}
+
 	ALBEDO = clamp(col * detail, vec3(0.0), vec3(1.0));
-	ROUGHNESS = mix(0.84, 0.95, n_mid);
-	SPECULAR = 0.12;
+	float dry_rough = mix(0.84, 0.95, n_mid);
+	ROUGHNESS = mix(dry_rough, mix(0.32, 0.14, puddle), wet_film);
+	SPECULAR = mix(0.12, mix(0.32, 0.52, puddle), wet_film);
 }
 """
 
@@ -75,8 +95,19 @@ static func terrain_material() -> ShaderMaterial:
 	sh.code = TERRAIN_SHADER
 	var sm := ShaderMaterial.new()
 	sm.shader = sh
+	if _last_wetness >= 0.0:
+		sm.set_shader_parameter("wetness", _last_wetness)
 	_cache["terrain"] = sm
 	return sm
+
+
+static func set_terrain_wetness(w: float) -> void:
+	var clamped: float = clampf(w, 0.0, 1.0)
+	if absf(clamped - _last_wetness) < 0.005:
+		return
+	_last_wetness = clamped
+	if _cache.has("terrain"):
+		(_cache["terrain"] as ShaderMaterial).set_shader_parameter("wetness", clamped)
 
 
 static func material(outline := false, double_sided := false) -> StandardMaterial3D:

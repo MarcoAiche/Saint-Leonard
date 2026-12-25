@@ -30,6 +30,8 @@ func _init() -> void:
 	_test_audio_assets_exist()
 	_test_bed_layout_scene()
 	_test_game_state_constants()
+	_test_npc_perception()
+	_test_perf_profiler()
 	print("UNIT TESTS FERTIG: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -435,3 +437,61 @@ func _test_game_state_constants() -> void:
 	_assert_true(m_schema != null, "SAVE_SCHEMA constant declared in game_state.gd")
 	if m_schema != null:
 		_assert_eq(int(m_schema.get_string(1)), int(sm_consts.get("SAVE_SCHEMA", -1)), "GameState.SAVE_SCHEMA matches SaveManager.SAVE_SCHEMA")
+
+
+func _test_npc_perception() -> void:
+	var np: GDScript = ResourceLoader.load("res://scripts/npc/npc_perception.gd", "", ResourceLoader.CACHE_MODE_IGNORE) as GDScript
+	_assert_true(np != null, "npc_perception.gd loads standalone as GDScript")
+	if np != null:
+		var close_shot: Dictionary = np.call("evaluate_noise", Vector3.ZERO, Vector3(15.0, 0.0, 0.0), 900.0, "shot", 0.0)
+		_assert_eq(str(close_shot.get("kind", "")), "shot", "shot < 25m reacts as shot")
+		_assert_eq(str(close_shot.get("expression", "")), "pain", "shot < 25m triggers pain expression")
+		_assert_true(bool(close_shot.get("flinch", false)), "shot triggers flinch")
+
+		var mid_shot: Dictionary = np.call("evaluate_noise", Vector3.ZERO, Vector3(60.0, 0.0, 0.0), 900.0, "shot", 0.0)
+		_assert_eq(str(mid_shot.get("expression", "")), "surprised", "shot 25-95m triggers surprised expression")
+
+		var far_shot: Dictionary = np.call("evaluate_noise", Vector3.ZERO, Vector3(150.0, 0.0, 0.0), 900.0, "shot", 0.0)
+		_assert_true(far_shot.is_empty(), "shot > 95m ignored by village NPC")
+
+		var cd_shot: Dictionary = np.call("evaluate_noise", Vector3.ZERO, Vector3(10.0, 0.0, 0.0), 900.0, "shot", 2.0)
+		_assert_true(cd_shot.is_empty(), "active cooldown blocks NPC reaction")
+
+		var horn_r: Dictionary = np.call("evaluate_noise", Vector3.ZERO, Vector3(20.0, 0.0, 0.0), 250.0, "horn", 0.0)
+		_assert_eq(str(horn_r.get("expression", "")), "angry", "horn <= 35m triggers angry expression")
+
+		var burp_r: Dictionary = np.call("evaluate_noise", Vector3.ZERO, Vector3(8.0, 0.0, 0.0), 35.0, "burp", 0.0)
+		_assert_eq(str(burp_r.get("expression", "")), "surprised", "burp <= 14m triggers surprised expression")
+
+		var step_r: Dictionary = np.call("evaluate_noise", Vector3.ZERO, Vector3(2.0, 0.0, 0.0), 20.0, "step", 0.0)
+		_assert_true(step_r.is_empty(), "step noise ignored by village NPC")
+
+	var lines: GDScript = ResourceLoader.load("res://scripts/npc/lines.gd", "", ResourceLoader.CACHE_MODE_IGNORE) as GDScript
+	_assert_true(lines != null, "lines.gd loads standalone as GDScript")
+	if lines != null:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 42
+		for key: String in ["shot", "horn", "burp", "rain", "night"]:
+			var bark: String = str(lines.call("pick_reaction", key, rng))
+			_assert_true(not bark.is_empty(), "NpcLines.pick_reaction('%s') non-empty" % key)
+		var amb: String = str(lines.call("pick_ambient", "Hubert", "rain", true, rng))
+		_assert_true(not amb.is_empty(), "NpcLines.pick_ambient returns non-empty line")
+
+
+func _test_perf_profiler() -> void:
+	var pp: GDScript = ResourceLoader.load("res://scripts/core/perf_profiler.gd", "", ResourceLoader.CACHE_MODE_IGNORE) as GDScript
+	_assert_true(pp != null, "perf_profiler.gd loads standalone as GDScript")
+	if pp == null:
+		return
+	pp.call("reset_overrides")
+	_assert_eq(str(pp.call("budget_status", 12.0)), "OK", "budget_status 12ms = OK")
+	_assert_eq(str(pp.call("budget_status", 20.0)), "WARN", "budget_status 20ms = WARN")
+	_assert_eq(str(pp.call("budget_status", 30.0)), "SLOW", "budget_status 30ms = SLOW")
+	var inst: Variant = pp.new()
+	inst.call("record_frame", 0.020)
+	_assert_true(bool(inst.call("toggle_pass", "shadows")), "toggle_pass('shadows') turns shadows off")
+	_assert_true(bool(pp.get("disable_shadows")), "disable_shadows flag is true")
+	_assert_true(float(inst.get("baseline_ms")) > 0.0, "toggle_pass captures baseline_ms")
+	_assert_true(bool(inst.call("has_any_override")), "has_any_override true while pass disabled")
+	pp.call("reset_overrides")
+	_assert_true(not bool(pp.get("disable_shadows")) and not bool(pp.call("has_any_override")), "reset_overrides clears all flags")

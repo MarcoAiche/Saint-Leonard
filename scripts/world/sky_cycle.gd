@@ -74,6 +74,8 @@ func _process(delta: float) -> void:
 	sun.light_energy = lerpf(0.26, 1.25, daylight) * (1.0 - _cloud * 0.55)
 	var sh_lvl := int(Settings.get_v("shadows"))
 	sun.shadow_enabled = daylight > 0.05 and sh_lvl > 0
+	if PerfProfiler.disable_shadows:
+		sun.shadow_enabled = false
 	sun.directional_shadow_max_distance = 180.0 if sh_lvl >= 2 else 120.0
 	var top_day := Color(0.231373, 0.556863, 0.952941).lerp(Color(0.55, 0.58, 0.62), _cloud)
 	var hor_day := Color(0.545098, 0.784314, 1.0).lerp(Color(0.70, 0.72, 0.74), _cloud).lerp(Color(1.0, 0.70, 0.45), low_sun * 0.7)
@@ -110,25 +112,29 @@ func _process(delta: float) -> void:
 		env.fog_sky_affect = 0.0
 	else:
 		env.fog_mode = Environment.FOG_MODE_DEPTH
-		var depth_density := 0.62 if daylight > 0.2 else 0.70
+		var depth_density := 0.48 if daylight > 0.2 else 0.58
 		var depth_col := sky_mat.sky_horizon_color.lerp(Color(0.70, 0.82, 0.94), 0.12 * daylight)
 		_fog = lerpf(_fog, depth_density, 1.0 - exp(-delta * 1.4))
 		_fog_col = _fog_col.lerp(depth_col, 1.0 - exp(-delta * 1.8))
 		env.fog_enabled = true
 		var vd := clampf(float(Settings.get_v("view_distance")), 0.5, 1.5)
 		var zoom_boost := clampf(78.0 / maxf(cam.fov, 8.0), 1.0, 2.5) if cam else 1.0
-		env.fog_depth_begin = 220.0 * vd * zoom_boost
-		env.fog_depth_end = 980.0 * vd * zoom_boost
-		env.fog_depth_curve = 1.12
+		env.fog_depth_begin = 500.0 * vd * zoom_boost
+		env.fog_depth_end = 6500.0 * vd * zoom_boost
+		env.fog_depth_curve = 0.85
 		env.fog_density = _fog
-		env.fog_aerial_perspective = 0.75
+		env.fog_aerial_perspective = 0.85
 		env.fog_light_color = _fog_col
 		env.fog_sky_affect = 0.0
 	env.fog_light_energy = lerpf(0.18, 1.0, daylight)
+	if PerfProfiler.disable_fog:
+		env.fog_enabled = false
+	Toon.set_terrain_wetness(GameState.wetness)
 
 	# Regen & Wolken folgen der Kamera
 	var raining := weather == "rain"
-	_rain.emitting = raining
+	_rain.emitting = raining and not PerfProfiler.disable_rain
+	_clouds.visible = not PerfProfiler.disable_clouds
 	if cam:
 		_rain.global_position = cam.global_position + Vector3.UP * 12.0
 		_clouds.global_position = Vector3(cam.global_position.x, 0.0, cam.global_position.z)

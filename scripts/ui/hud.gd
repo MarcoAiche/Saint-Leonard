@@ -736,6 +736,7 @@ func _ready() -> void:
 var _perf_panel: PanelContainer
 var _perf_lbl: Label
 var _perf_t := 0.0
+var _profiler: PerfProfiler = PerfProfiler.new()
 
 
 func _build_perf_overlay(root: Control) -> void:
@@ -757,10 +758,30 @@ func _build_perf_overlay(root: Control) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	var ke := event as InputEventKey
+	if ke.keycode == KEY_F3:
 		if is_instance_valid(_perf_panel):
 			_perf_panel.visible = not _perf_panel.visible
+			if not _perf_panel.visible:
+				PerfProfiler.reset_overrides()
+				_profiler.reset()
 			_perf_t = 1.0
+	elif is_instance_valid(_perf_panel) and _perf_panel.visible:
+		match ke.keycode:
+			KEY_F4:
+				_profiler.toggle_pass("shadows")
+				_perf_t = 1.0
+			KEY_F5:
+				_profiler.toggle_pass("fog")
+				_perf_t = 1.0
+			KEY_F6:
+				_profiler.toggle_pass("clouds")
+				_perf_t = 1.0
+			KEY_F7:
+				_profiler.toggle_pass("rain")
+				_perf_t = 1.0
 
 
 func _hud_style(bg: Color, border := HUD_BORDER, bw := 2, rad := 12, pad_x := 0, pad_y := 0, shadow := 10) -> StyleBoxFlat:
@@ -1339,6 +1360,7 @@ func _process(delta: float) -> void:
 	if _alert.text != "":
 		_alert.modulate.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.008)
 	if is_instance_valid(_perf_panel) and _perf_panel.visible:
+		_profiler.record_frame(delta)
 		_perf_t += delta
 		if _perf_t >= 0.25:
 			_perf_t = 0.0
@@ -1361,8 +1383,13 @@ func _process(delta: float) -> void:
 					var ap := (an as Node3D).global_position
 					near_d = minf(near_d, Vector2(ap.x, ap.z).distance_to(ppos))
 			var near_txt := ("%.0fm" % near_d) if near_d < INF else "-"
-			_perf_lbl.text = "FPS: %.0f  (Proc: %.1f ms | Phys: %.1f ms)\nObj: %d | Nodes: %d | Orphans: %d\nDraw Calls: %d | Prims: %d\nPhys3D Active: %d | Pos: (%.1f, %.1f)\nAnimals: %d (nearest: %s)" % [
-				fps, pt, pht, objs, nodes, orphans, calls, prims, phys, ppos.x, ppos.y, an_count, near_txt
+			_perf_lbl.add_theme_color_override("font_color", PerfProfiler.budget_color(_profiler.avg_ms))
+			_perf_lbl.text = "Frame: %.1f ms (Peak %.1f ms) / 16.7 ms [%s] | FPS: %.0f\nProc: %.1f ms | Phys: %.1f ms | Draw: %d | Prims: %d\nObj: %d | Nodes: %d | Orphans: %d | Phys3D: %d\nPos: (%.1f, %.1f) | Animals: %d (nearest: %s)\n%s" % [
+				_profiler.avg_ms, _profiler.peak_ms, PerfProfiler.budget_status(_profiler.avg_ms), fps,
+				pt, pht, calls, prims,
+				objs, nodes, orphans, phys,
+				ppos.x, ppos.y, an_count, near_txt,
+				_profiler.pass_summary()
 			]
 
 

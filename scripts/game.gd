@@ -3438,11 +3438,13 @@ func _apply_overlay_culling() -> void:
 		if max_dim < 2.2:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.visibility_range_end = 180.0
+			mi.visibility_range_end_margin = 40.0
 		elif max_dim < 12.0:
 			mi.visibility_range_end = 340.0
+			mi.visibility_range_end_margin = 40.0
 		else:
-			mi.visibility_range_end = 680.0
-		mi.visibility_range_end_margin = 40.0
+			mi.visibility_range_end = 2400.0
+			mi.visibility_range_end_margin = 80.0
 		culled += 1
 	if culled > 0:
 		print("  Overlay-Culling aktiv: %d Meshes" % culled)

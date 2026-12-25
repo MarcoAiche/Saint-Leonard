@@ -37,7 +37,7 @@ func _ready() -> void:
 	arm.spring_length = distance
 	add_child(arm)
 	camera = Camera3D.new()
-	camera.far = 1100.0
+	camera.far = 9500.0
 	camera.near = 0.05
 	camera.fov = base_fov
 	arm.add_child(camera)
@@ -140,10 +140,10 @@ func _process(delta: float) -> void:
 	var cfg_fov := float(Settings.get_v("fov"))
 	base_fov = cfg_fov if cfg_fov >= 75.0 else 78.0
 	camera.fov = lerpf(camera.fov, fov_target, 1.0 - exp(-delta * 14.0))
-	# Dynamische Far-Plane: kompakt im Alltag (spart GPU), erweitert automatisch im Zielfernrohr/Fernglas
+	# Weitsicht für 9-km-Gebirgspanorama & Talblick (teures Laubwerk/Props bleiben per visibility_range gecullt)
 	var vd := clampf(float(Settings.get_v("view_distance")), 0.5, 1.5)
 	var zoom := clampf(base_fov / maxf(camera.fov, 8.0), 1.0, 2.8)
-	camera.far = clampf(1050.0 * vd * zoom, 600.0, 2600.0)
+	camera.far = clampf(10500.0 * vd * zoom, 8500.0, 12000.0)
 	var want_scoped := zoom > 1.35
 	if want_scoped != _scoped:
 		_scoped = want_scoped
